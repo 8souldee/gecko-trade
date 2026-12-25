@@ -172,10 +172,19 @@ class ConfigReq(BaseModel):
     reversal_exit: Optional[bool] = None
 
 
+@app.get("/api/brokers/status")
+async def brokers_status():
+    return {
+        "angel_one": engine.angel.status(),
+        "database": engine.db.stats(),
+    }
+
+
 @app.post("/api/config")
 async def update_config(req: ConfigReq):
     for k, v in req.model_dump(exclude_none=True).items():
         engine.config[k] = v
+    engine.db.save_kv("config", engine.config)
     return {"config": engine.config}
 
 

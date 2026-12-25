@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from angel_one import AngelOneConnector
+from database import GeckoDatabase
 from indicators import compute_micro_and_outlook
 from learner import SelfLearner
 from market_calendar import get_market_status
@@ -21,6 +23,8 @@ def now_hms() -> str:
 
 class GeckoEngine:
     def __init__(self) -> None:
+        self.db = GeckoDatabase()
+        self.angel = AngelOneConnector()
         self.market = MarketDataStore()
         self.news = MacroNewsManager()
         self.learner = SelfLearner()
@@ -30,8 +34,8 @@ class GeckoEngine:
         self.cycle_count: int = 0
         self.phase: str = "AUTONOMOUS · SCANNING"
 
-        # Risk & Bot Config
-        self.config: Dict[str, Any] = {
+        # Risk & Bot Config (restored from SQLite if present)
+        default_config: Dict[str, Any] = {
             "auto_decide": True,
             "auto_rotate": False,
             "min_confidence": 65,
@@ -41,32 +45,56 @@ class GeckoEngine:
             "trailing_sl": True,
             "reversal_exit": True,
         }
+        saved_cfg = self.db.load_kv("config")
+        self.config: Dict[str, Any] = {**default_config, **(saved_cfg if isinstance(saved_cfg, dict) else {})}
 
-        # Paper Wallet
-        self.cash: float = 100000.0
-        self.day_start_equity: float = 100000.0
-        self.peak_equity: float = 100000.0
-        self.max_drawdown_pct: float = 0.0
-        self.kill_switch: bool = False
-        self.cooldown_left: int = 0
-        self.wins: int = 0
-        self.losses: int = 0
+        # Paper Wallet (restored from SQLite)
+        wallet_state = self.db.load_kv("wallet", {})
+        self.cash: float = float(wallet_state.get("cash", 100000.0))
+        self.day_start_equity: float = float(wallet_state.get("day_start_equity", self.cash))
+        self.peak_equity: float = float(wallet_state.get("peak_equity", self.cash))
+        self.max_drawdown_pct: float = float(wallet_state.get("max_drawdown_pct", 0.0))
+        self.kill_switch: bool = bool(wallet_state.get("kill_switch", False))
+        self.cooldown_left: int = int(wallet_state.get("cooldown_left", 0))
+        self.wins: int = int(wallet_state.get("wins", 0))
+        self.losses: int = int(wallet_state.get("losses", 0))
         self.open_pos: Optional[Dict[str, Any]] = None
-        self.closed_trades: List[Dict[str, Any]] = []
-        self.equity_curve: List[float] = [100000.0]
-        self.journal: List[Dict[str, str]] = []
-        self.alerts: List[Dict[str, str]] = []
-        self.log("SYS", "Gecko Trade 24/7 AI Engine v2 booted — Supertrend, ADX, Pivots, Backtest & Alerts active.")
+        self.closed_trades: List[Dict[str, Any]] = self.db.load_trades(40)
+        self.equity_curve: List[float] = self.db.load_equity_curve(100)
+        self.journal: List[Dict[str, str]] = self.db.load_journal(40)
+        self.alerts: List[Dict[str, str]] = self.db.load_alerts(20)
+        if self.angel.configured:
+            self.angel.connect()
+        self.log("SYS", "Gecko Trade v5 booted — SQLite persistence & Angel One connector ready.")
+
+    def _save_wallet(self) -> None:
+        self.db.save_kv(
+            "wallet",
+            {
+                "cash": self.cash,
+                "day_start_equity": self.day_start_equity,
+                "peak_equity": self.peak_equity,
+                "max_drawdown_pct": self.max_drawdown_pct,
+                "kill_switch": self.kill_switch,
+                "cooldown_left": self.cooldown_left,
+                "wins": self.wins,
+                "losses": self.losses,
+            },
+        )
 
     def log(self, tag: str, msg: str) -> None:
-        self.journal.insert(0, {"time": now_hms(), "type": tag, "msg": msg})
+        ts = now_hms()
+        self.journal.insert(0, {"time": ts, "type": tag, "msg": msg})
         if len(self.journal) > 50:
             self.journal.pop()
+        self.db.add_journal(ts, tag, msg)
 
     def add_alert(self, level: str, asset_name: str, msg: str) -> None:
-        self.alerts.insert(0, {"time": now_hms(), "level": level, "asset": asset_name, "msg": msg})
+        ts = now_hms()
+        self.alerts.insert(0, {"time": ts, "level": level, "asset": asset_name, "msg": msg})
         if len(self.alerts) > 25:
             self.alerts.pop()
+        self.db.add_alert(ts, level, asset_name, msg)
 
     def analyze_asset(self, asset_id: str) -> Dict[str, Any]:
         asset = ASSET_MAP[asset_id]
@@ -186,6 +214,8 @@ class GeckoEngine:
         }
         self.closed_trades.insert(0, trade)
         self.closed_trades = self.closed_trades[:40]
+        self.db.add_trade(trade)
+        self._save_wallet()
         self.log("WIN" if pnl >= 0 else "LOSS", f"Closed {pos['asset_name']} {pos['strike']} ({reason}) for ₹{pnl:+.0f}")
         self.open_pos = None
         return trade
@@ -274,6 +304,8 @@ class GeckoEngine:
         self.equity_curve.append(round(eq, 2))
         if len(self.equity_curve) > 100:
             self.equity_curve.pop(0)
+        if self.cycle_count % 3 == 0:
+            self.db.add_equity_point(eq)
         if eq > self.peak_equity:
             self.peak_equity = eq
         dd = ((self.peak_equity - eq) / self.peak_equity) * 100.0 if self.peak_equity else 0.0
@@ -325,9 +357,12 @@ class GeckoEngine:
             "alerts": self.alerts[:15],
             "market_status": get_market_status(),
             "learning": self.learner.summary(),
+            "db_stats": self.db.stats(),
+            "broker_status": self.angel.status(),
         }
 
     def reset_account(self) -> None:
+        self.db.clear_all()
         self.cash = 100000.0
         self.day_start_equity = 100000.0
         self.peak_equity = 100000.0
@@ -339,4 +374,6 @@ class GeckoEngine:
         self.open_pos = None
         self.closed_trades = []
         self.equity_curve = [100000.0]
-        self.log("SYS", "Paper account reset to ₹1,00,000.")
+        self._save_wallet()
+        self.db.add_equity_point(100000.0)
+        self.log("SYS", "Paper account & SQLite history reset to ₹1,00,000.")
