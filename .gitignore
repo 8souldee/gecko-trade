@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+.env.*
+backend/data/learning_state.json
+.DS_Store
+venv/
+.venv/

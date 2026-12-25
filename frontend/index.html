@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Gecko Trade" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>Gecko Trade — Mobile, Tablet &amp; Desktop AI Trading App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #080d14;
+      --surface: #101823;
+      --surface-2: #0c131c;
+      --line: #1f2e40;
+      --text: #edf2f7;
+      --muted: #93a4b8;
+      --accent: #10b981;
+      --up: #22c55e;
+      --down: #ef4444;
+      --warn: #f59e0b;
+    }
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+    }
+    .subcard {
+      background: var(--surface-2);
+      border: 1px solid #182535;
+      border-radius: 14px;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .warn { color: var(--warn); }
+    .bg-up { background: var(--up); color: #052e16; }
+    .bg-down { background: var(--down); color: #ffffff; }
+    .bg-warn { background: var(--warn); color: #1c1917; }
+    .fade-in { animation: fadeIn 0.18s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .safe-bottom { padding-bottom: max(0.65rem, env(safe-area-inset-bottom)); }
+    .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div class="lg:flex min-h-screen">
+
+    <!-- Desktop / Laptop Left Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-60 xl:w-64 shrink-0 border-r border-[#1f2e40] bg-[#0a1019] p-4 sticky top-0 h-screen justify-between">
+      <div class="space-y-6">
+        <div class="flex items-center gap-3 px-1">
+          <img src="/icon.svg" alt="Gecko Trade" class="w-10 h-10 rounded-xl shrink-0" />
+          <div>
+            <div class="font-bold text-base tracking-tight">Gecko Trade</div>
+            <div class="text-xs text-emerald-400 font-mono">AI App · v3 PWA</div>
+          </div>
+        </div>
+
+        <nav class="space-y-1.5 text-sm">
+          <button data-tab="desk" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-semibold transition cursor-pointer">
+            <span>📈</span><span>Live Desk</span>
+          </button>
+          <button data-tab="scanner" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/60 font-medium transition cursor-pointer">
+            <span>🛰️</span><span>24/7 Scanner</span>
+          </button>
+          <button data-tab="stocks" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/60 font-medium transition cursor-pointer">
+            <span>🏢</span><span>Stocks</span>
+          </button>
+          <button data-tab="ipo" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/60 font-medium transition cursor-pointer">
+            <span>🚀</span><span>Mainboard IPO</span>
+          </button>
+          <button data-tab="backtest" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/60 font-medium transition cursor-pointer">
+            <span>🧪</span><span>Backtest Lab</span>
+          </button>
+          <button data-tab="brain" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/60 font-medium transition cursor-pointer">
+            <span>🤖</span><span>AI &amp; Risk</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="space-y-3">
+        <div class="subcard p-3 space-y-1.5 text-xs tabular-nums">
+          <div class="flex justify-between text-slate-400"><span>Equity</span><strong id="side-eq" class="text-slate-100 font-mono">₹1,00,000</strong></div>
+          <div class="flex justify-between text-slate-400"><span>P&amp;L</span><strong id="side-pnl" class="font-mono">₹0</strong></div>
+          <div class="flex justify-between text-slate-400"><span>Win / Loss</span><strong id="side-wl" class="text-slate-200 font-mono">0W / 0L</strong></div>
+        </div>
+        <button id="install-btn-side" class="hidden w-full py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 hover:opacity-90 cursor-pointer">
+          Install App
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Scrollable Content -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Compact Mobile / Tablet Top Header -->
+      <header class="safe-top sticky top-0 z-20 bg-[#080d14]/90 backdrop-blur-md border-b border-[#1b2838] px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="/icon.svg" alt="Gecko" class="w-8 h-8 rounded-lg lg:hidden shrink-0" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-sm sm:text-base lg:hidden">Gecko Trade</span>
+              <span id="conn-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 font-mono">CONNECTING</span>
+              <span id="phase-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-700/50 text-emerald-300 font-mono truncate">SCANNING</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 text-xs">
+          <div class="hidden sm:flex lg:hidden items-center gap-3 subcard px-3 py-1.5 font-mono tabular-nums">
+            <span id="tab-eq">₹1,00,000</span>
+            <span id="tab-pnl">₹0</span>
+          </div>
+          <label class="inline-flex items-center gap-1.5 subcard px-2.5 py-1.5 cursor-pointer">
+            <input id="chk-auto" type="checkbox" checked class="accent-emerald-500" />
+            <span class="font-medium">Auto</span>
+          </label>
+          <button id="install-btn-top" class="hidden px-2.5 py-1.5 rounded-xl font-bold bg-emerald-500 text-slate-950 cursor-pointer">
+            Install
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Viewport with generous bottom padding for mobile nav -->
+      <div class="flex-1 px-4 sm:px-6 py-4 sm:py-5 pb-28 lg:pb-8 max-w-[1380px] w-full mx-auto space-y-5">
+
+        <!-- Market Holiday / Closed Banner (auto-shown on holidays like Christmas, weekends, after-hours) -->
+        <div id="holiday-banner" class="hidden rounded-2xl px-4 py-3 bg-amber-950/60 border border-amber-500/50 text-amber-200 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 font-medium">
+            <span>📅</span>
+            <span id="holiday-text">Checking market calendar...</span>
+          </div>
+          <span id="holiday-clock" class="font-mono text-xs text-amber-300"></span>
+        </div>
+
+        <!-- Asset Picker Pills (shown on Desk / Backtest) -->
+        <div id="asset-strip-wrap" class="flex items-center justify-between gap-3">
+          <div id="asset-strip" class="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap py-0.5"></div>
+          <div class="hidden sm:flex items-center gap-1 text-xs shrink-0">
+            <button data-tf="1m" class="tf-btn px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-mono font-bold cursor-pointer">1m</button>
+            <button data-tf="5m" class="tf-btn px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-mono cursor-pointer">5m</button>
+            <button data-tf="15m" class="tf-btn px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-mono cursor-pointer">15m</button>
+            <button data-tf="1h" class="tf-btn px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-mono cursor-pointer">1h</button>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 1: LIVE DESK ==================== -->
+        <main id="tab-desk" class="space-y-5 fade-in">
+          <!-- Hero Row -->
+          <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4">
+            <!-- Price Card -->
+            <div class="xl:col-span-4 card p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-center justify-between text-xs text-slate-400">
+                  <span id="sym-meta" class="uppercase tracking-wider font-medium">CRYPTO</span>
+                  <span id="feed-badge" class="font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">sim</span>
+                </div>
+                <div id="sym-name" class="text-xl font-bold mt-1.5">BTC / USDT</div>
+                <div id="sym-price" class="text-3xl sm:text-4xl font-bold tabular-nums tracking-tight mt-1">—</div>
+                <div id="sym-chg" class="text-xs font-mono font-semibold mt-1.5">—</div>
+              </div>
+              <div class="grid grid-cols-3 gap-2.5 pt-4 border-t border-[#1d2b3c] text-xs tabular-nums">
+                <div class="subcard p-2.5 text-center"><div class="text-slate-400">Micro</div><div id="score-micro" class="font-mono font-bold text-sm mt-0.5">0</div></div>
+                <div class="subcard p-2.5 text-center"><div class="text-slate-400">Macro</div><div id="score-macro" class="font-mono font-bold text-sm mt-0.5">0</div></div>
+                <div class="subcard p-2.5 text-center"><div class="text-slate-400">ADX</div><div id="stat-adx" class="font-mono font-bold text-sm mt-0.5">—</div></div>
+              </div>
+            </div>
+
+            <!-- Verdict & Rough CE/PE Picker -->
+            <div class="xl:col-span-5 card p-5 flex flex-col justify-between gap-4">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <div class="text-xs uppercase tracking-wider text-slate-400">AI Verdict</div>
+                  <div class="flex items-center gap-2 mt-2 flex-wrap">
+                    <span id="ai-badge" class="px-4 py-1.5 rounded-xl text-sm font-black bg-warn">HOLD · WAIT</span>
+                    <span id="ai-grade" class="px-2.5 py-1 rounded-xl text-xs font-mono font-black bg-slate-800 border border-slate-600">—</span>
+                    <span id="ai-st" class="px-2.5 py-1 rounded-xl text-xs font-mono bg-slate-800">ST: —</span>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-slate-400">Conviction</div>
+                  <div id="ai-conf" class="text-3xl font-bold tabular-nums">50%</div>
+                </div>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden relative">
+                <div class="absolute left-1/2 top-0 bottom-0 w-px bg-slate-600"></div>
+                <div id="ai-bar" class="h-full rounded-full transition-all duration-300 bg-amber-500" style="width:50%"></div>
+              </div>
+              <div id="opt-pick-box" class="subcard p-3.5 text-xs space-y-1.5">
+                <div class="font-semibold text-emerald-300" id="opt-rec">Evaluating CE / PE option contract...</div>
+                <div class="flex flex-wrap gap-x-4 gap-y-1 text-slate-300 font-mono tabular-nums" id="opt-nums"></div>
+              </div>
+            </div>
+
+            <!-- Quick Position Card -->
+            <div class="md:col-span-2 xl:col-span-3 card p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-center justify-between text-xs text-slate-400">
+                  <span class="uppercase tracking-wider">Position</span>
+                  <span id="pos-dd" class="font-mono">DD 0.0%</span>
+                </div>
+                <div id="pos-body" class="mt-3 text-sm text-slate-300">Flat — scanning for edge.</div>
+              </div>
+              <div class="flex gap-2">
+                <button id="btn-ce" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 active:scale-95 transition cursor-pointer">Buy CE</button>
+                <button id="btn-pe" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-red-500 text-white active:scale-95 transition cursor-pointer">Buy PE</button>
+                <button id="btn-exit" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 border border-slate-700 active:scale-95 transition cursor-pointer">Exit</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Chart + What Lies Ahead -->
+          <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div class="xl:col-span-8 card p-4 sm:p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1d2b3c] text-xs">
+                <span class="text-sm font-semibold">Live Chart</span>
+                <div class="flex items-center gap-3 flex-wrap">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ov-st" type="checkbox" checked class="accent-emerald-500" /><span>Supertrend</span></label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ov-ema" type="checkbox" checked class="accent-emerald-500" /><span>EMA</span></label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ov-vwap" type="checkbox" checked class="accent-emerald-500" /><span>VWAP</span></label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ov-bb" type="checkbox" class="accent-emerald-500" /><span>BB</span></label>
+                </div>
+              </div>
+              <div class="w-full" style="height: 300px;">
+                <canvas id="chart" class="w-full h-full block"></canvas>
+              </div>
+              <div class="flex flex-wrap justify-between gap-2 text-xs text-slate-400 font-mono pt-2 border-t border-[#1d2b3c]">
+                <span id="pivot-readout">P: — · R1: — · S1: —</span>
+                <span id="fib-readout">Fib 0.382: — · 0.618: —</span>
+              </div>
+            </div>
+
+            <div class="xl:col-span-4 card p-5 space-y-3 flex flex-col justify-between">
+              <div class="space-y-3">
+                <div class="flex items-center justify-between pb-2 border-b border-[#1d2b3c]">
+                  <h2 class="text-sm font-semibold">What Lies Ahead</h2>
+                  <span id="exp-move" class="text-xs font-mono text-emerald-400">±0.00%</span>
+                </div>
+                <div id="scenarios-box" class="space-y-2.5 text-xs"></div>
+              </div>
+              <div class="subcard p-3 text-xs text-slate-300">
+                <strong class="text-white">Watch:</strong> <span id="inv-text">—</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Rough CE/PE Choices + Scoped News -->
+          <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="card p-5 space-y-3">
+              <div class="flex items-center justify-between pb-2 border-b border-[#1d2b3c]">
+                <h2 class="text-sm font-semibold">Rough CE / PE Strike Picker</h2>
+                <span class="text-xs text-slate-400 font-mono">est. premium</span>
+              </div>
+              <div id="opt-tiers" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs tabular-nums"></div>
+              <p class="text-[11px] text-slate-500">Rough ATR-based estimates for learning — check your broker's live option chain before trading.</p>
+            </div>
+
+            <div class="card p-5 space-y-3">
+              <div class="flex items-center justify-between pb-2 border-b border-[#1d2b3c]">
+                <h2 class="text-sm font-semibold">Macro &amp; Scoped News</h2>
+                <span id="rss-tag" class="text-xs font-mono text-emerald-400">RSS</span>
+              </div>
+              <form id="news-form" class="flex gap-2">
+                <input id="news-input" type="text" placeholder="Type any headline to test AI..." class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs bg-slate-900 border border-slate-700 text-slate-100" />
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 border border-slate-700 cursor-pointer">Test</button>
+              </form>
+              <div id="news-list" class="space-y-2 max-h-[210px] overflow-y-auto pr-1 text-xs"></div>
+            </div>
+          </section>
+        </main>
+
+        <!-- ==================== TAB 2: SCANNER ==================== -->
+        <main id="tab-scanner" class="hidden card p-5 space-y-4 fade-in">
+          <div class="flex items-center justify-between pb-2 border-b border-[#1d2b3c]">
+            <h2 class="text-base font-semibold">24/7 Conviction Scanner</h2>
+            <span class="text-xs text-slate-400">Tap any asset to open</span>
+          </div>
+          <div id="scanner-cards" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
+        </main>
+
+        <!-- ==================== TAB 3: STOCKS ==================== -->
+        <main id="tab-stocks" class="hidden space-y-4 fade-in">
+          <div class="card p-5">
+            <h2 class="text-base font-semibold">Stocks Fundamental &amp; Live Signal Analyzer</h2>
+            <p class="text-xs text-slate-400 mt-1">P/E, ROE, ROCE, Face Value, Debt/Equity, Competitors &amp; Future Profit Outlook blended with live trend.</p>
+          </div>
+          <div id="stocks-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </main>
+
+        <!-- ==================== TAB 4: MAINBOARD IPO ==================== -->
+        <main id="tab-ipo" class="hidden space-y-4 fade-in">
+          <div class="card p-5 space-y-3">
+            <div>
+              <h2 class="text-base font-semibold">Mainboard IPO Analyzer</h2>
+              <p class="text-xs text-slate-400 mt-1">Search any upcoming/live Mainboard IPO (uses free Gemini 2.5 API when connected) or inspect profiles below.</p>
+            </div>
+            <form id="ipo-form" class="flex flex-col sm:flex-row gap-2.5">
+              <input id="ipo-input" type="text" placeholder="Enter IPO name (e.g. NTPC Green, Swiggy, Hyundai India...)" class="flex-1 px-3.5 py-2.5 rounded-xl text-sm bg-slate-900 border border-slate-700 text-slate-100" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:opacity-90 cursor-pointer shrink-0">Analyze IPO</button>
+            </form>
+            <div id="ipo-ai-result" class="hidden subcard p-4 text-xs space-y-2 leading-relaxed"></div>
+          </div>
+          <div id="ipo-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
+        </main>
+
+        <!-- ==================== TAB 5: BACKTEST LAB ==================== -->
+        <main id="tab-backtest" class="hidden space-y-4 fade-in">
+          <div class="card p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-semibold">Backtest Lab</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Test Micro + Supertrend + EMA/VWAP rules on the active asset.</p>
+            </div>
+            <button id="btn-run-bt" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer">Run Backtest</button>
+          </div>
+          <div id="bt-results" class="card p-5 text-xs text-slate-400">Tap <strong>Run Backtest</strong> to view Win Rate, Profit Factor, Drawdown &amp; trades.</div>
+        </main>
+
+        <!-- ==================== TAB 6: AI & RISK ==================== -->
+        <main id="tab-brain" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 fade-in">
+          <div class="lg:col-span-7 card p-5 space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-[#1d2b3c]">
+              <div>
+                <h2 class="text-base font-semibold">AI Analyst Brief</h2>
+                <p class="text-xs text-slate-400">Powered by Gemini 2.5 Flash (free key) or local brain.</p>
+              </div>
+              <button id="btn-ai-brief" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer">Generate</button>
+            </div>
+            <div id="ai-brief-box" class="text-xs text-slate-300 space-y-2 leading-relaxed">Tap <strong>Generate</strong> for a complete gameplan.</div>
+            <div class="pt-3 border-t border-[#1d2b3c] space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-emerald-300">Self-Learning Adaptive Brain</span>
+                <span id="learn-gen" class="font-mono text-slate-400">Gen #0</span>
+              </div>
+              <div id="learn-weights" class="grid grid-cols-2 sm:grid-cols-5 gap-2 tabular-nums font-mono"></div>
+              <div id="learn-note" class="text-slate-400 text-[11px]">Updates factor weights automatically after every closed trade.</div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 card p-5 space-y-3.5 text-xs">
+            <div class="flex items-center justify-between pb-2 border-b border-[#1d2b3c]">
+              <h2 class="text-base font-semibold">Risk Guard</h2>
+              <div class="flex gap-3">
+                <a href="/api/trades/export" class="text-emerald-400 hover:underline">Export CSV</a>
+                <button id="btn-reset" class="text-red-400 hover:underline cursor-pointer">Reset</button>
+              </div>
+            </div>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Min Confidence</span><span id="cfg-conf-txt" class="font-mono font-bold">65%</span></div>
+              <input id="cfg-conf" type="range" min="55" max="88" value="65" class="w-full accent-emerald-500" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Position Size</span><span id="cfg-size-txt" class="font-mono font-bold">25%</span></div>
+              <input id="cfg-size" type="range" min="5" max="50" value="25" class="w-full accent-emerald-500" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Max Daily Loss</span><span id="cfg-loss-txt" class="font-mono font-bold">₹6,000</span></div>
+              <input id="cfg-loss" type="range" min="1500" max="20000" step="500" value="6000" class="w-full accent-emerald-500" />
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer pt-1">
+              <input id="chk-rotate" type="checkbox" class="accent-emerald-500" />
+              <span>Auto-Pick Best Asset 24/7</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="cfg-trail" type="checkbox" checked class="accent-emerald-500" />
+              <span>Auto Trailing Stop-Loss</span>
+            </label>
+            <div class="pt-3 border-t border-[#1d2b3c] space-y-1.5">
+              <div class="font-semibold text-slate-300">Recent AI Log</div>
+              <div id="journal-list" class="space-y-1 max-h-[160px] overflow-y-auto text-[11px]"></div>
+            </div>
+          </div>
+        </main>
+
+      </div>
+    </div>
+
+    <!-- Mobile / Tablet Bottom App Bar -->
+    <nav class="safe-bottom lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0a1019]/95 backdrop-blur-md border-t border-[#1f2e40] px-2 pt-2 grid grid-cols-5 gap-1 text-[11px]">
+      <button data-tab="desk" class="mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-400 font-semibold cursor-pointer">
+        <span class="text-base leading-none">📈</span><span>Desk</span>
+      </button>
+      <button data-tab="scanner" class="mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-slate-400 cursor-pointer">
+        <span class="text-base leading-none">🛰️</span><span>Scan</span>
+      </button>
+      <button data-tab="stocks" class="mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-slate-400 cursor-pointer">
+        <span class="text-base leading-none">🏢</span><span>Stocks</span>
+      </button>
+      <button data-tab="ipo" class="mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-slate-400 cursor-pointer">
+        <span class="text-base leading-none">🚀</span><span>IPO</span>
+      </button>
+      <button data-tab="brain" class="mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-slate-400 cursor-pointer">
+        <span class="text-base leading-none">🤖</span><span>AI</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('install-btn-side').classList.remove('hidden');
+      document.getElementById('install-btn-top').classList.remove('hidden');
+    });
+    const doInstall = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('install-btn-side').classList.add('hidden');
+      document.getElementById('install-btn-top').classList.add('hidden');
+    };
+    document.getElementById('install-btn-side').onclick = doInstall;
+    document.getElementById('install-btn-top').onclick = doInstall;
+
+    const API = window.location.origin.startsWith('http') ? window.location.origin : 'http://localhost:8000';
+    const WS_URL = API.replace(/^http/, 'ws') + '/ws/live';
+    let lastState = null;
+    let activeTab = 'desk';
+
+    const fmtINR = v => (v < 0 ? '-' : '') + '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN');
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+    async function post(path, body = {}) {
+      const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return r.json();
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      ['desk', 'scanner', 'stocks', 'ipo', 'backtest', 'brain'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.getElementById('asset-strip-wrap').classList.toggle('hidden', !(tab === 'desk' || tab === 'backtest'));
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.className = b.dataset.tab === tab
+          ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-semibold transition cursor-pointer'
+          : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/60 font-medium transition cursor-pointer';
+      });
+      document.querySelectorAll('.mob-btn').forEach(b => {
+        b.className = b.dataset.tab === tab
+          ? 'mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-400 font-semibold cursor-pointer'
+          : 'mob-btn flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-slate-400 cursor-pointer';
+      });
+      if (tab === 'stocks') loadStocks();
+      if (tab === 'ipo') loadIpos();
+      if (tab === 'desk' && lastState) drawChart(lastState.active, lastState.open_pos);
+    }
+    document.querySelectorAll('.nav-btn, .mob-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+    function connectWS() {
+      const ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        const b = document.getElementById('conn-badge');
+        b.textContent = 'LIVE';
+        b.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-300 font-mono';
+      };
+      ws.onmessage = e => { lastState = JSON.parse(e.data); render(lastState); };
+      ws.onclose = () => {
+        const b = document.getElementById('conn-badge');
+        b.textContent = 'RECONNECT';
+        b.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-amber-950 border border-amber-600 text-amber-300 font-mono';
+        setTimeout(connectWS, 2500);
+      };
+    }
+
+    function render(s) {
+      document.getElementById('phase-badge').textContent = s.phase;
+      // Market Holiday / Hours Banner
+      if (s.market_status && s.market_status.banner) {
+        document.getElementById('holiday-banner').classList.remove('hidden');
+        document.getElementById('holiday-text').textContent = s.market_status.banner;
+        document.getElementById('holiday-clock').textContent = s.market_status.time_ist;
+      } else {
+        document.getElementById('holiday-banner').classList.add('hidden');
+      }
+      // Self-Learning AI Brain readout
+      if (s.learning) {
+        document.getElementById('learn-gen').textContent = `Gen #${s.learning.generation}`;
+        document.getElementById('learn-note').textContent = s.learning.last_note;
+        const w = s.learning.weights_pct || {};
+        const acc = s.learning.accuracy_pct || {};
+        document.getElementById('learn-weights').innerHTML = Object.keys(w).map(k => `
+          <div class="subcard p-2 text-center">
+            <div class="text-slate-400 uppercase text-[10px]">${k}</div>
+            <div class="font-bold text-slate-100">${w[k]}%</div>
+            <div class="text-[10px] text-emerald-400">${acc[k] === null ? '—' : acc[k] + '% acc'}</div>
+          </div>
+        `).join('');
+      }
+      const eqTxt = fmtINR(s.wallet.equity);
+      const pnlTxt = (s.wallet.pnl >= 0 ? '+' : '') + fmtINR(s.wallet.pnl);
+      document.getElementById('side-eq').textContent = eqTxt;
+      document.getElementById('tab-eq').textContent = eqTxt;
+      ['side-pnl', 'tab-pnl'].forEach(id => {
+        const el = document.getElementById(id);
+        el.textContent = pnlTxt;
+        el.className = `font-mono ${s.wallet.pnl >= 0 ? 'up' : 'down'}`;
+      });
+      document.getElementById('side-wl').textContent = `${s.wallet.wins}W / ${s.wallet.losses}L`;
+      document.getElementById('pos-dd').textContent = `DD ${s.wallet.max_dd_pct.toFixed(1)}%`;
+
+      document.getElementById('chk-auto').checked = s.config.auto_decide;
+      document.getElementById('chk-rotate').checked = s.config.auto_rotate;
+      document.getElementById('cfg-conf').value = s.config.min_confidence;
+      document.getElementById('cfg-conf-txt').textContent = `${s.config.min_confidence}%`;
+      document.getElementById('cfg-size').value = s.config.position_size_pct;
+      document.getElementById('cfg-size-txt').textContent = `${s.config.position_size_pct}%`;
+      document.getElementById('cfg-loss').value = s.config.max_daily_loss;
+      document.getElementById('cfg-loss-txt').textContent = fmtINR(s.config.max_daily_loss);
+      document.getElementById('cfg-trail').checked = s.config.trailing_sl;
+
+      document.getElementById('asset-strip').innerHTML = s.scanner.map(row => {
+        const active = row.id === s.selected_asset_id;
+        return `<button onclick="selectAsset('${row.id}')" class="px-3.5 py-1.5 rounded-full text-xs font-mono border cursor-pointer shrink-0 ${
+          active ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold' : 'bg-[#101823] text-slate-300 border-[#1f2e40]'
+        }">${row.name}</button>`;
+      }).join('');
+
+      const a = s.active;
+      const asset = a.asset;
+      const m = a.micro;
+
+      document.getElementById('sym-meta').textContent = `${asset.country} · ${asset.cat}`;
+      document.getElementById('feed-badge').textContent = a.feed_mode;
+      document.getElementById('sym-name').textContent = asset.name;
+      document.getElementById('sym-price').textContent = `${asset.cur}${a.last.toLocaleString(undefined, { minimumFractionDigits: asset.dec, maximumFractionDigits: asset.dec })}`;
+      const chg = document.getElementById('sym-chg');
+      chg.textContent = `${a.change_pct >= 0 ? '+' : ''}${a.change_pct.toFixed(2)}% session`;
+      chg.className = `text-xs font-mono font-semibold mt-1.5 ${a.change_pct >= 0 ? 'up' : 'down'}`;
+
+      const ms = document.getElementById('score-micro');
+      ms.textContent = (a.micro_score >= 0 ? '+' : '') + a.micro_score;
+      ms.className = `font-mono font-bold text-sm mt-0.5 ${a.micro_score > 10 ? 'up' : a.micro_score < -10 ? 'down' : 'text-slate-300'}`;
+      const mc = document.getElementById('score-macro');
+      mc.textContent = (a.macro_score >= 0 ? '+' : '') + a.macro_score;
+      mc.className = `font-mono font-bold text-sm mt-0.5 ${a.macro_score > 10 ? 'up' : a.macro_score < -10 ? 'down' : 'text-slate-300'}`;
+      document.getElementById('stat-adx').textContent = m.adx;
+
+      const badge = document.getElementById('ai-badge');
+      const bar = document.getElementById('ai-bar');
+      if (a.signal === 'CE') { badge.textContent = 'BUY CE · CALL'; badge.className = 'px-4 py-1.5 rounded-xl text-sm font-black bg-up'; bar.style.background = '#22c55e'; }
+      else if (a.signal === 'PE') { badge.textContent = 'BUY PE · PUT'; badge.className = 'px-4 py-1.5 rounded-xl text-sm font-black bg-down'; bar.style.background = '#ef4444'; }
+      else { badge.textContent = 'HOLD · WAIT'; badge.className = 'px-4 py-1.5 rounded-xl text-sm font-black bg-warn'; bar.style.background = '#f59e0b'; }
+      bar.style.width = `${Math.max(5, Math.min(95, 50 + a.net_score * 0.5))}%`;
+      document.getElementById('ai-grade').textContent = a.grade;
+      const stEl = document.getElementById('ai-st');
+      stEl.textContent = `ST: ${m.supertrend_dir}`;
+      stEl.className = `px-2.5 py-1 rounded-xl text-xs font-mono bg-slate-800 ${m.supertrend_dir === 'BULL' ? 'up' : 'down'}`;
+      document.getElementById('ai-conf').textContent = `${a.confidence}%`;
+
+      // Rough CE/PE picker
+      const op = a.option_plan;
+      document.getElementById('opt-rec').textContent = op.recommendation;
+      document.getElementById('opt-nums').innerHTML = `
+        <span>Est Prem: <strong>${asset.cur}${op.est_premium}</strong></span>
+        <span class="up">TP: ${asset.cur}${op.target_premium}</span>
+        <span class="down">SL: ${asset.cur}${op.sl_premium}</span>
+        <span>BE: ${asset.cur}${op.breakeven}</span>
+      `;
+      document.getElementById('opt-tiers').innerHTML = op.choices.map(c => `
+        <div class="subcard p-3 space-y-1">
+          <div class="text-slate-400">${c.tier}</div>
+          <div class="font-mono font-bold text-sm text-slate-100">${c.strike}</div>
+          <div class="font-mono text-emerald-400">~${asset.cur}${c.est_prem}</div>
+          <div class="text-slate-500 font-mono">Delta ${c.delta}</div>
+        </div>
+      `).join('');
+
+      // Position
+      const pb = document.getElementById('pos-body');
+      if (s.open_pos) {
+        const p = s.open_pos;
+        pb.innerHTML = `<div class="font-bold text-slate-100">${p.asset_name} · ${p.strike}</div>
+          <div class="text-2xl font-bold font-mono mt-1 ${p.unrealized >= 0 ? 'up' : 'down'}">${p.unrealized >= 0 ? '+' : ''}${fmtINR(p.unrealized)}</div>
+          <div class="text-xs text-slate-400 mt-1 font-mono">TP ${p.cur}${p.target} · ${p.trailed ? 'Trail' : 'SL'} ${p.cur}${p.sl}</div>`;
+      } else {
+        pb.innerHTML = `<div class="font-semibold text-slate-300">Flat (Cash)</div><div class="text-xs text-slate-400 mt-1">Auto-enters at ≥ ${s.config.min_confidence}%${s.wallet.cooldown_left ? ` · Cooldown ${s.wallet.cooldown_left}` : ''}</div>`;
+      }
+
+      // What Lies Ahead
+      document.getElementById('exp-move').textContent = `±${a.outlook.expected_move_pct}%`;
+      document.getElementById('inv-text').textContent = a.outlook.invalidation;
+      document.getElementById('scenarios-box').innerHTML = a.outlook.scenarios.map(sc => {
+        const col = sc.name.includes('Bull') ? '#22c55e' : sc.name.includes('Bear') ? '#ef4444' : '#f59e0b';
+        return `<div class="subcard p-3 space-y-1.5">
+          <div class="flex justify-between font-semibold"><span>${sc.name}</span><span class="font-mono" style="color:${col}">${sc.prob}% · ${asset.cur}${sc.target}</span></div>
+          <div class="w-full h-1.5 rounded bg-slate-800 overflow-hidden"><div class="h-full" style="width:${sc.prob}%; background:${col}"></div></div>
+          <div class="text-slate-400">${sc.trigger}</div>
+        </div>`;
+      }).join('');
+
+      document.getElementById('pivot-readout').textContent = `P ${m.pivots.P} · R1 ${m.pivots.R1} · S1 ${m.pivots.S1}`;
+      document.getElementById('fib-readout').textContent = `Fib 0.382: ${m.fib['0.382']} · 0.618: ${m.fib['0.618']}`;
+
+      document.getElementById('rss-tag').textContent = s.live_rss_ok ? 'LIVE RSS' : 'FALLBACK';
+      document.getElementById('news-list').innerHTML = (a.macro.scoped || []).slice(0, 7).map(n => {
+        const col = n.score > 0.15 ? 'up' : n.score < -0.15 ? 'down' : 'warn';
+        const tag = n.score > 0.15 ? 'BULL' : n.score < -0.15 ? 'BEAR' : 'NEUT';
+        return `<div class="subcard p-3 space-y-1"><div class="flex justify-between font-mono text-[11px]"><span class="${col} font-bold">${tag} · ${n.country} (${n.relevance}%)</span><span class="text-slate-500">${n.time}</span></div><div class="text-slate-200 leading-snug">${esc(n.text)}</div></div>`;
+      }).join('');
+
+      // Scanner Cards (mobile/tablet/desktop friendly — never cramped table!)
+      document.getElementById('scanner-cards').innerHTML = s.scanner.map(r => {
+        const sc = r.signal === 'CE' ? 'bg-up' : r.signal === 'PE' ? 'bg-down' : 'bg-warn';
+        return `<button onclick="selectAsset('${r.id}');switchTab('desk')" class="text-left subcard p-4 hover:border-emerald-500/50 transition space-y-2 cursor-pointer">
+          <div class="flex items-center justify-between gap-2">
+            <div><div class="font-bold text-sm">${r.name}</div><div class="text-[11px] text-slate-400">${r.country} · ${r.feed_mode}</div></div>
+            <span class="px-2.5 py-1 rounded-lg font-mono text-xs font-black ${sc}">${r.signal === 'WAIT' ? 'WAIT' : `${r.atm_strike} ${r.signal}`}</span>
+          </div>
+          <div class="flex items-end justify-between font-mono tabular-nums">
+            <div class="text-lg font-bold">${r.cur}${r.last}</div>
+            <div class="text-xs text-slate-300">${r.grade} · ${r.confidence}%</div>
+          </div>
+          <div class="flex justify-between text-[11px] font-mono text-slate-400 pt-2 border-t border-[#182535]">
+            <span class="${r.supertrend_dir === 'BULL' ? 'up' : 'down'}">ST ${r.supertrend_dir}</span>
+            <span>ADX ${r.adx}</span>
+            <span>Micro ${r.micro_score}</span>
+            <span>Macro ${r.macro_score}</span>
+          </div>
+        </button>`;
+      }).join('');
+
+      document.getElementById('journal-list').innerHTML = s.journal.slice(0, 12).map(j => {
+        const col = j.type === 'WIN' || j.type === 'CE' ? 'up' : j.type === 'LOSS' || j.type === 'PE' || j.type === 'RISK' ? 'down' : 'text-sky-400';
+        return `<div class="flex gap-2"><span class="font-mono text-slate-500 shrink-0">${j.time}</span><span class="font-mono font-bold shrink-0 w-9 ${col}">${j.type}</span><span class="text-slate-300">${esc(j.msg)}</span></div>`;
+      }).join('');
+
+      if (activeTab === 'desk') drawChart(a, s.open_pos);
+    }
+
+    async function loadStocks() {
+      const r = await fetch(API + '/api/stocks').then(x => x.json());
+      document.getElementById('stocks-grid').innerHTML = (r.stocks || []).map(st => {
+        const sc = st.signal === 'CE' ? 'bg-up' : st.signal === 'PE' ? 'bg-down' : 'bg-warn';
+        return `<div class="card p-5 space-y-3 flex flex-col justify-between">
+          <div class="space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div><div class="font-bold text-base">${st.name}</div><div class="text-xs text-slate-400">${st.country} · ${st.sector}</div></div>
+              <span class="px-2.5 py-1 rounded-lg font-mono text-xs font-bold ${sc}">${st.signal} ${st.confidence}%</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${st.profile}</p>
+            <div class="grid grid-cols-3 gap-2 text-xs tabular-nums font-mono">
+              <div class="subcard p-2"><div class="text-slate-400">P/E</div><strong>${st.pe}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">ROE</div><strong class="up">${st.roe}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">Face Val</div><strong>${st.face_value}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">ROCE</div><strong>${st.roce}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">D/E</div><strong>${st.debt_eq}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">Grade</div><strong>${st.grade}</strong></div>
+            </div>
+            <div class="text-xs text-slate-400"><strong class="text-slate-200">Competitors:</strong> ${st.competitors.join(', ')}</div>
+            <div class="subcard p-3 text-xs text-slate-300 leading-relaxed"><strong class="text-emerald-300">Future Profit:</strong> ${st.future_profit}</div>
+          </div>
+          <div class="pt-2 border-t border-[#1d2b3c] flex items-center justify-between text-xs">
+            <span class="font-mono font-bold text-emerald-400">${st.long_term_bias}</span>
+            <button onclick="selectAsset('${st.id}');switchTab('desk')" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 font-medium cursor-pointer">Open Chart</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    async function loadIpos() {
+      const r = await fetch(API + '/api/ipos').then(x => x.json());
+      document.getElementById('ipo-grid').innerHTML = (r.ipos || []).map(ip => {
+        const tone = ip.verdict_tone === 'BULL' ? 'bg-up' : ip.verdict_tone === 'BEAR' ? 'bg-down' : 'bg-warn';
+        return `<div class="card p-5 space-y-3 flex flex-col justify-between">
+          <div class="space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div><div class="font-bold text-base">${ip.name}</div><div class="text-xs text-slate-400">${ip.sector} · ${ip.status}</div></div>
+              <span class="px-2.5 py-1 rounded-lg font-mono text-xs font-bold shrink-0 ${ip.gmp_num >= 10 ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-slate-800 text-slate-200'}">GMP ${ip.gmp}</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${ip.profile}</p>
+            <div class="grid grid-cols-3 gap-2 text-xs tabular-nums font-mono">
+              <div class="subcard p-2"><div class="text-slate-400">Band</div><strong>${ip.price_band}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">P/E</div><strong>${ip.pe}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">ROE</div><strong>${ip.roe}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">Face Val</div><strong>${ip.face_value}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">Lot</div><strong>${ip.lot_size}</strong></div>
+              <div class="subcard p-2"><div class="text-slate-400">Size</div><strong>${ip.issue_size}</strong></div>
+            </div>
+            <div class="text-xs text-slate-400"><strong class="text-slate-200">Anchor Buyers:</strong> ${ip.anchor_buyers.join(', ')}</div>
+            <div class="text-xs text-slate-400"><strong class="text-slate-200">Competitors:</strong> ${ip.competitors.join(', ')}</div>
+            <div class="subcard p-3 text-xs text-slate-300 leading-relaxed"><strong class="text-emerald-300">Future Profit:</strong> ${ip.future_profit}</div>
+          </div>
+          <div class="pt-2 border-t border-[#1d2b3c]">
+            <span class="inline-block px-3 py-1.5 rounded-xl font-mono text-xs font-black ${tone}">${ip.verdict}</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function drawChart(a, openPos) {
+      const canvas = document.getElementById('chart');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (!rect.width) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      const cs = a.candles;
+      if (!cs || cs.length < 2) return;
+      const padL = 8, padR = 68, padT = 14, padB = 22;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      let minP = Math.min(...cs.map(c => c.l));
+      let maxP = Math.max(...cs.map(c => c.h));
+      const pad = (maxP - minP) * 0.12 || 1;
+      minP -= pad; maxP += pad;
+      const xOf = i => padL + (i + 0.5) * (pw / cs.length);
+      const yOf = p => padT + ((maxP - p) / (maxP - minP)) * ph;
+
+      ctx.font = '11px ui-monospace, monospace';
+      for (let g = 0; g <= 4; g++) {
+        const y = padT + (g / 4) * ph;
+        const p = maxP - (g / 4) * (maxP - minP);
+        ctx.strokeStyle = '#1b2838'; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillStyle = '#93a4b8'; ctx.fillText(p.toFixed(a.asset.dec), W - padR + 6, y + 4);
+      }
+      const line = (arr, col, dash = []) => {
+        ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.setLineDash(dash);
+        ctx.beginPath();
+        arr.forEach((v, i) => i === 0 ? ctx.moveTo(xOf(i), yOf(v)) : ctx.lineTo(xOf(i), yOf(v)));
+        ctx.stroke(); ctx.restore();
+      };
+      if (document.getElementById('ov-bb').checked) {
+        line(a.series.bb_upper, 'rgba(56,189,248,0.45)', [2, 3]);
+        line(a.series.bb_lower, 'rgba(56,189,248,0.45)', [2, 3]);
+      }
+      const bw = Math.max(2, (pw / cs.length) * 0.6);
+      cs.forEach((c, i) => {
+        const x = xOf(i), col = c.c >= c.o ? '#22c55e' : '#ef4444';
+        ctx.strokeStyle = col; ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(x, yOf(c.h)); ctx.lineTo(x, yOf(c.l)); ctx.stroke();
+        const t = yOf(Math.max(c.o, c.c)), b = yOf(Math.min(c.o, c.c));
+        ctx.fillRect(x - bw / 2, t, bw, Math.max(1.5, b - t));
+      });
+      if (document.getElementById('ov-st').checked && a.series.supertrend) {
+        for (let i = 1; i < a.series.supertrend.length; i++) {
+          ctx.strokeStyle = a.series.supertrend_dir[i] === 1 ? '#22c55e' : '#ef4444';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(xOf(i - 1), yOf(a.series.supertrend[i - 1])); ctx.lineTo(xOf(i), yOf(a.series.supertrend[i])); ctx.stroke();
+        }
+      }
+      if (document.getElementById('ov-ema').checked) { line(a.series.ema9, '#38bdf8'); line(a.series.ema21, '#f59e0b'); }
+      if (document.getElementById('ov-vwap').checked) { line(a.series.vwap, '#a855f7', [4, 4]); }
+      if (openPos && openPos.asset_id === a.asset.id) {
+        [[openPos.target, '#22c55e', 'TP'], [openPos.sl, '#ef4444', openPos.trailed ? 'TR' : 'SL']].forEach(([p, col, lbl]) => {
+          const y = yOf(p);
+          ctx.save(); ctx.strokeStyle = col; ctx.setLineDash([5, 3]); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = col; ctx.fillRect(padL + 4, y - 9, 32, 16);
+          ctx.fillStyle = '#080d14'; ctx.fillText(lbl, padL + 8, y + 3);
+        });
+      }
+    }
+
+    async function selectAsset(id) { render(await post('/api/select', { asset_id: id })); }
+
+    document.getElementById('ipo-form').onsubmit = async e => {
+      e.preventDefault();
+      const inp = document.getElementById('ipo-input');
+      if (!inp.value.trim()) return;
+      const box = document.getElementById('ipo-ai-result');
+      box.classList.remove('hidden');
+      box.innerHTML = 'Analyzing IPO profile, P/E, ROE, buyers, competitors &amp; future profit...';
+      const r = await post('/api/ipo/analyze', { name: inp.value.trim() });
+      box.innerHTML = `<div class="font-mono text-emerald-400">Source: ${esc(r.source)} · ${esc(r.name)}</div>
+        <div class="text-slate-200 whitespace-pre-line">${esc(r.summary)}</div>
+        ${(r.checklist || []).length ? `<ul class="list-disc pl-5 space-y-1 text-slate-300">${r.checklist.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}`;
+    };
+
+    document.getElementById('btn-run-bt').onclick = async () => {
+      const aid = lastState?.selected_asset_id || 'BTCUSDT';
+      const box = document.getElementById('bt-results');
+      box.innerHTML = 'Running backtest...';
+      const r = await post(`/api/backtest/${aid}`);
+      box.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-5 gap-3 tabular-nums">
+        <div class="subcard p-3"><div class="text-slate-400">Trades</div><div class="font-mono font-bold text-base">${r.trades_count}</div></div>
+        <div class="subcard p-3"><div class="text-slate-400">Win Rate</div><div class="font-mono font-bold text-base ${r.win_rate >= 50 ? 'up' : 'down'}">${r.win_rate}%</div></div>
+        <div class="subcard p-3"><div class="text-slate-400">Profit Factor</div><div class="font-mono font-bold text-base">${r.profit_factor}</div></div>
+        <div class="subcard p-3"><div class="text-slate-400">Net P&amp;L</div><div class="font-mono font-bold text-base ${r.net_pnl >= 0 ? 'up' : 'down'}">${r.net_pnl >= 0 ? '+' : ''}${fmtINR(r.net_pnl)}</div></div>
+        <div class="subcard p-3"><div class="text-slate-400">Max DD</div><div class="font-mono font-bold text-base down">-${r.max_dd_pct}%</div></div>
+      </div>`;
+    };
+
+    document.getElementById('btn-ai-brief').onclick = async () => {
+      const box = document.getElementById('ai-brief-box');
+      box.innerHTML = 'Generating AI brief...';
+      const b = await post('/api/ai/brief');
+      box.innerHTML = `<div class="font-mono text-emerald-400">Source: ${esc(b.source)}</div>
+        <div class="subcard p-3 font-semibold text-white">${esc(b.headline)}</div>
+        <ul class="list-disc pl-5 space-y-1">${(b.bullets || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${b.gemini_text ? `<div class="subcard p-3 whitespace-pre-line text-slate-100">${esc(b.gemini_text)}</div>` : ''}
+        <div class="subcard p-3 border-amber-700/60 text-amber-300"><strong>Risk:</strong> ${esc(b.warning)}</div>`;
+    };
+
+    document.querySelectorAll('.tf-btn').forEach(b => b.onclick = async () => {
+      document.querySelectorAll('.tf-btn').forEach(x => x.className = 'tf-btn px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-mono cursor-pointer');
+      b.className = 'tf-btn px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-mono font-bold cursor-pointer';
+      render(await post('/api/select', { asset_id: lastState?.selected_asset_id || 'BTCUSDT', timeframe: b.dataset.tf }));
+    });
+    document.getElementById('chk-auto').onchange = e => post('/api/config', { auto_decide: e.target.checked });
+    document.getElementById('chk-rotate').onchange = e => post('/api/config', { auto_rotate: e.target.checked });
+    document.getElementById('cfg-conf').onchange = e => post('/api/config', { min_confidence: Number(e.target.value) });
+    document.getElementById('cfg-size').onchange = e => post('/api/config', { position_size_pct: Number(e.target.value) });
+    document.getElementById('cfg-loss').onchange = e => post('/api/config', { max_daily_loss: Number(e.target.value) });
+    document.getElementById('cfg-trail').onchange = e => post('/api/config', { trailing_sl: e.target.checked });
+    ['ov-st', 'ov-ema', 'ov-vwap', 'ov-bb'].forEach(id => document.getElementById(id).onchange = () => lastState && drawChart(lastState.active, lastState.open_pos));
+    document.getElementById('btn-ce').onclick = async () => render(await post('/api/trade', { action: 'CE' }));
+    document.getElementById('btn-pe').onclick = async () => render(await post('/api/trade', { action: 'PE' }));
+    document.getElementById('btn-exit').onclick = async () => render(await post('/api/trade', { action: 'EXIT' }));
+    document.getElementById('btn-reset').onclick = async () => render(await post('/api/reset'));
+    document.getElementById('news-form').onsubmit = async e => {
+      e.preventDefault();
+      const inp = document.getElementById('news-input');
+      if (!inp.value.trim()) return;
+      const r = await post('/api/news/inject', { text: inp.value.trim() });
+      inp.value = '';
+      render(r.state);
+    };
+
+    window.addEventListener('resize', () => lastState && activeTab === 'desk' && drawChart(lastState.active, lastState.open_pos));
+    connectWS();
+  </script>
+</body>
+</html>

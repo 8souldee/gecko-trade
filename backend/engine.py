@@ -1,0 +1,342 @@
+"""
+Gecko Trade — 24/7 Autonomous AI Trading Engine.
+Manages entries, exits, trailing stop-loss, AI reversal exits, loss cooldown,
+max daily loss guard, paper wallet, equity curve, and decision journal.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from indicators import compute_micro_and_outlook
+from learner import SelfLearner
+from market_calendar import get_market_status
+from market_data import ASSET_MAP, ASSETS, MarketDataStore
+from news_macro import MacroNewsManager
+
+
+def now_hms() -> str:
+    return datetime.now().strftime("%H:%M:%S")
+
+
+class GeckoEngine:
+    def __init__(self) -> None:
+        self.market = MarketDataStore()
+        self.news = MacroNewsManager()
+        self.learner = SelfLearner()
+
+        self.selected_asset_id: str = "BTCUSDT"
+        self.timeframe: str = "1m"
+        self.cycle_count: int = 0
+        self.phase: str = "AUTONOMOUS · SCANNING"
+
+        # Risk & Bot Config
+        self.config: Dict[str, Any] = {
+            "auto_decide": True,
+            "auto_rotate": False,
+            "min_confidence": 65,
+            "position_size_pct": 25,
+            "max_daily_loss": 6000.0,
+            "cooldown_cycles": 3,
+            "trailing_sl": True,
+            "reversal_exit": True,
+        }
+
+        # Paper Wallet
+        self.cash: float = 100000.0
+        self.day_start_equity: float = 100000.0
+        self.peak_equity: float = 100000.0
+        self.max_drawdown_pct: float = 0.0
+        self.kill_switch: bool = False
+        self.cooldown_left: int = 0
+        self.wins: int = 0
+        self.losses: int = 0
+        self.open_pos: Optional[Dict[str, Any]] = None
+        self.closed_trades: List[Dict[str, Any]] = []
+        self.equity_curve: List[float] = [100000.0]
+        self.journal: List[Dict[str, str]] = []
+        self.alerts: List[Dict[str, str]] = []
+        self.log("SYS", "Gecko Trade 24/7 AI Engine v2 booted — Supertrend, ADX, Pivots, Backtest & Alerts active.")
+
+    def log(self, tag: str, msg: str) -> None:
+        self.journal.insert(0, {"time": now_hms(), "type": tag, "msg": msg})
+        if len(self.journal) > 50:
+            self.journal.pop()
+
+    def add_alert(self, level: str, asset_name: str, msg: str) -> None:
+        self.alerts.insert(0, {"time": now_hms(), "level": level, "asset": asset_name, "msg": msg})
+        if len(self.alerts) > 25:
+            self.alerts.pop()
+
+    def analyze_asset(self, asset_id: str) -> Dict[str, Any]:
+        asset = ASSET_MAP[asset_id]
+        macro = self.news.compute_macro_score(asset)
+        candles = self.market.candles[asset_id]
+        flow = self.market.flow_ratio[asset_id]
+        result = compute_micro_and_outlook(
+            candles=candles,
+            asset=asset,
+            macro_score=macro["score"],
+            macro_regime=macro["regime"],
+            flow_ratio=flow,
+            weights=self.learner.weights,
+        )
+        sess_open = candles[0]["o"]
+        chg_pct = ((result["last"] - sess_open) / sess_open) * 100.0 if sess_open else 0.0
+        return {
+            "asset": asset,
+            "feed_mode": self.market.feed_mode[asset_id],
+            "change_pct": round(chg_pct, 2),
+            "candles": candles[-70:],
+            "macro": macro,
+            **result,
+        }
+
+    def scanner_snapshot(self) -> List[Dict[str, Any]]:
+        rows = []
+        for a in ASSETS:
+            res = self.analyze_asset(a["id"])
+            rows.append({
+                "id": a["id"],
+                "name": a["name"],
+                "cat": a["cat"],
+                "country": a["country"],
+                "cur": a["cur"],
+                "dec": a["dec"],
+                "feed_mode": res["feed_mode"],
+                "last": res["last"],
+                "change_pct": res["change_pct"],
+                "signal": res["signal"],
+                "grade": res["grade"],
+                "atm_strike": res["atm_strike"],
+                "confidence": res["confidence"],
+                "micro_score": res["micro_score"],
+                "macro_score": res["macro_score"],
+                "rsi": res["micro"]["rsi"],
+                "adx": res["micro"]["adx"],
+                "supertrend_dir": res["micro"]["supertrend_dir"],
+                "vol_regime": res["outlook"]["vol_regime"],
+            })
+        rows.sort(key=lambda r: (0 if r["signal"] == "WAIT" else r["confidence"]), reverse=True)
+        return rows
+
+    def enter_position(self, asset_id: str, side: str, source: str = "AI Auto") -> Dict[str, Any]:
+        if self.open_pos is not None:
+            self.exit_position("Flip")
+        a = self.analyze_asset(asset_id)
+        asset = a["asset"]
+        entry = a["last"]
+        risk_unit = max(a["micro"]["atr"] * 1.45, entry * 0.0025)
+        target = entry - risk_unit * 2.1 if side == "PE" else entry + risk_unit * 2.1
+        sl = entry + risk_unit if side == "PE" else entry - risk_unit
+        notional = max(5000.0, self.cash * (self.config["position_size_pct"] / 100.0))
+        strike = f"{a['atm_strike']} {side}"
+        self.open_pos = {
+            "asset_id": asset_id,
+            "asset_name": asset["name"],
+            "cur": asset["cur"],
+            "dec": asset["dec"],
+            "side": side,
+            "strike": strike,
+            "entry": entry,
+            "target": round(target, asset["dec"]),
+            "sl": round(sl, asset["dec"]),
+            "init_sl": round(sl, asset["dec"]),
+            "trailed": False,
+            "notional": round(notional, 2),
+            "unrealized": 0.0,
+            "confidence": a["confidence"],
+            "source": source,
+            "time": now_hms(),
+            "entry_factors": {
+                "trend": a["micro"]["trend_score"],
+                "momentum": a["micro"]["momentum_score"],
+                "mtf": a["micro"]["mtf_score"],
+                "flow": a["micro"]["flow_score"],
+                "macro": a["macro_score"],
+            },
+        }
+        self.log(side, f"[{source}] Entered {asset['name']} {strike} @ {asset['cur']}{entry} (Conf {a['confidence']}%)")
+        return self.open_pos
+
+    def exit_position(self, reason: str = "Manual") -> Optional[Dict[str, Any]]:
+        if self.open_pos is None:
+            return None
+        pos = self.open_pos
+        cur_price = self.market.candles[pos["asset_id"]][-1]["c"]
+        move_pct = (cur_price - pos["entry"]) / pos["entry"] if pos["entry"] else 0.0
+        direction = 1.0 if pos["side"] == "CE" else -1.0
+        pnl = pos["notional"] * move_pct * direction * 6.0
+        self.cash += pnl
+        if pnl >= 0:
+            self.wins += 1
+        else:
+            self.losses += 1
+            self.cooldown_left = int(self.config["cooldown_cycles"])
+
+        learn_note = self.learner.learn_from_trade(pos["side"], pnl, pos.get("entry_factors", {}))
+        self.log("LEARN", learn_note)
+
+        trade = {
+            "time": now_hms(),
+            "asset": pos["asset_name"],
+            "contract": pos["strike"],
+            "reason": reason,
+            "pnl": round(pnl, 2),
+        }
+        self.closed_trades.insert(0, trade)
+        self.closed_trades = self.closed_trades[:40]
+        self.log("WIN" if pnl >= 0 else "LOSS", f"Closed {pos['asset_name']} {pos['strike']} ({reason}) for ₹{pnl:+.0f}")
+        self.open_pos = None
+        return trade
+
+    async def step(self) -> Dict[str, Any]:
+        self.cycle_count += 1
+        await self.news.refresh_if_stale(ttl_sec=180)
+
+        # Refresh selected asset + rotate through one other asset per cycle to stay fast & gentle on public APIs
+        other_idx = self.cycle_count % len(ASSETS)
+        targets = {self.selected_asset_id, ASSETS[other_idx]["id"]}
+        for aid in targets:
+            await self.market.refresh_asset(aid, interval=self.timeframe)
+        for a in ASSETS:
+            if a["id"] not in targets:
+                self.market._step_synthetic(a) if self.market.feed_mode[a["id"]] == "simulated" else None
+
+        # Manage open position
+        if self.open_pos is not None:
+            pos = self.open_pos
+            asset = ASSET_MAP[pos["asset_id"]]
+            cur_price = self.market.candles[pos["asset_id"]][-1]["c"]
+            move_pct = (cur_price - pos["entry"]) / pos["entry"] if pos["entry"] else 0.0
+            direction = 1.0 if pos["side"] == "CE" else -1.0
+            pos["unrealized"] = round(pos["notional"] * move_pct * direction * 6.0, 2)
+
+            # Trailing Stop-Loss
+            risk_dist = abs(pos["entry"] - pos["init_sl"])
+            if self.config["trailing_sl"] and risk_dist > 0:
+                if pos["side"] == "CE" and cur_price > pos["entry"] + risk_dist * 0.9:
+                    new_sl = max(pos["sl"], cur_price - risk_dist * 0.85)
+                    if new_sl > pos["sl"] + risk_dist * 0.08:
+                        pos["sl"] = round(new_sl, asset["dec"])
+                        pos["trailed"] = True
+                        self.log("TRAIL", f"Trailed {pos['asset_name']} {pos['strike']} SL to {asset['cur']}{pos['sl']}")
+                elif pos["side"] == "PE" and cur_price < pos["entry"] - risk_dist * 0.9:
+                    new_sl = min(pos["sl"], cur_price + risk_dist * 0.85)
+                    if new_sl < pos["sl"] - risk_dist * 0.08:
+                        pos["sl"] = round(new_sl, asset["dec"])
+                        pos["trailed"] = True
+                        self.log("TRAIL", f"Trailed {pos['asset_name']} {pos['strike']} SL to {asset['cur']}{pos['sl']}")
+
+            self.phase = f"MANAGING {pos['strike']}"
+            p_analysis = self.analyze_asset(pos["asset_id"])
+            if pos["side"] == "CE" and cur_price >= pos["target"]:
+                self.exit_position("TP Hit")
+            elif pos["side"] == "PE" and cur_price <= pos["target"]:
+                self.exit_position("TP Hit")
+            elif pos["side"] == "CE" and cur_price <= pos["sl"]:
+                self.exit_position("Trail SL" if pos["trailed"] else "SL Hit")
+            elif pos["side"] == "PE" and cur_price >= pos["sl"]:
+                self.exit_position("Trail SL" if pos["trailed"] else "SL Hit")
+            elif (
+                self.config["auto_decide"]
+                and self.config["reversal_exit"]
+                and p_analysis["signal"] != "WAIT"
+                and p_analysis["signal"] != pos["side"]
+                and p_analysis["confidence"] >= self.config["min_confidence"] + 4
+            ):
+                self.exit_position("AI Reversal")
+        else:
+            if self.kill_switch:
+                self.phase = "RISK GUARD PAUSED"
+            elif self.cooldown_left > 0:
+                self.cooldown_left -= 1
+                self.phase = f"COOLDOWN ({self.cooldown_left})"
+            elif self.config["auto_decide"]:
+                cand_id = self.selected_asset_id
+                if self.config["auto_rotate"]:
+                    snap = self.scanner_snapshot()
+                    if snap and snap[0]["signal"] != "WAIT" and snap[0]["confidence"] >= self.config["min_confidence"]:
+                        cand_id = snap[0]["id"]
+                        if cand_id != self.selected_asset_id:
+                            self.selected_asset_id = cand_id
+                            self.log("SCAN", f"Auto-switched focus to {ASSET_MAP[cand_id]['name']}")
+                a = self.analyze_asset(cand_id)
+                if a["signal"] != "WAIT" and a["confidence"] >= self.config["min_confidence"]:
+                    self.enter_position(cand_id, a["signal"], source="AI Auto")
+                else:
+                    self.phase = "AUTONOMOUS · SCANNING"
+            else:
+                self.phase = "MANUAL WATCH MODE"
+
+        # Track Equity & Drawdown
+        eq = self.cash + (self.open_pos["unrealized"] if self.open_pos else 0.0)
+        self.equity_curve.append(round(eq, 2))
+        if len(self.equity_curve) > 100:
+            self.equity_curve.pop(0)
+        if eq > self.peak_equity:
+            self.peak_equity = eq
+        dd = ((self.peak_equity - eq) / self.peak_equity) * 100.0 if self.peak_equity else 0.0
+        if dd > self.max_drawdown_pct:
+            self.max_drawdown_pct = dd
+
+        if not self.kill_switch and (self.day_start_equity - self.cash) >= float(self.config["max_daily_loss"]):
+            self.kill_switch = True
+            if self.open_pos:
+                self.exit_position("Max Loss Guard")
+            self.log("RISK", f"Daily max loss guard hit (₹{self.config['max_daily_loss']:.0f}) — auto-entries paused.")
+
+        # Fire live alerts for selected asset
+        sel_a = self.analyze_asset(self.selected_asset_id)
+        if sel_a["micro"]["supertrend_flipped"]:
+            self.add_alert("FLIP", sel_a["asset"]["name"], f"Supertrend flipped {sel_a['micro']['supertrend_dir']} @ {sel_a['asset']['cur']}{sel_a['last']}")
+        if sel_a["grade"] == "A+" and self.cycle_count % 4 == 0:
+            self.add_alert("A+", sel_a["asset"]["name"], f"High-conviction {sel_a['atm_strike']} {sel_a['signal']} ({sel_a['confidence']}%)")
+
+        return self.build_payload()
+
+    def build_payload(self) -> Dict[str, Any]:
+        eq = self.cash + (self.open_pos["unrealized"] if self.open_pos else 0.0)
+        return {
+            "cycle": self.cycle_count,
+            "phase": self.phase,
+            "selected_asset_id": self.selected_asset_id,
+            "timeframe": self.timeframe,
+            "live_rss_ok": self.news.live_rss_ok,
+            "gemini_enabled": self.news.gemini_enabled,
+            "config": self.config,
+            "wallet": {
+                "equity": round(eq, 2),
+                "cash": round(self.cash, 2),
+                "pnl": round(eq - 100000.0, 2),
+                "wins": self.wins,
+                "losses": self.losses,
+                "max_dd_pct": round(self.max_drawdown_pct, 2),
+                "kill_switch": self.kill_switch,
+                "cooldown_left": self.cooldown_left,
+                "equity_curve": self.equity_curve,
+            },
+            "open_pos": self.open_pos,
+            "active": self.analyze_asset(self.selected_asset_id),
+            "scanner": self.scanner_snapshot(),
+            "country_pulse": self.news.country_pulse(),
+            "closed_trades": self.closed_trades[:30],
+            "journal": self.journal[:30],
+            "alerts": self.alerts[:15],
+            "market_status": get_market_status(),
+            "learning": self.learner.summary(),
+        }
+
+    def reset_account(self) -> None:
+        self.cash = 100000.0
+        self.day_start_equity = 100000.0
+        self.peak_equity = 100000.0
+        self.max_drawdown_pct = 0.0
+        self.kill_switch = False
+        self.cooldown_left = 0
+        self.wins = 0
+        self.losses = 0
+        self.open_pos = None
+        self.closed_trades = []
+        self.equity_curve = [100000.0]
+        self.log("SYS", "Paper account reset to ₹1,00,000.")
