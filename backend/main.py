@@ -15,13 +15,14 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ai_analyst import generate_ai_brief
 from backtester import run_backtest
 from engine import GeckoEngine
 from ipo_stocks import MAINBOARD_IPOS, analyze_custom_ipo, list_stock_profiles
 from market_data import ASSET_MAP
+from security import SecurityMiddleware, get_allowed_origins, is_production, validate_symbol
 
 engine = GeckoEngine()
 clients: List[WebSocket] = []
@@ -61,13 +62,22 @@ async def lifespan(_: FastAPI):
             engine_task.cancel()
 
 
-app = FastAPI(title="Gecko Trade API", version="1.0.0", lifespan=lifespan)
+_prod = is_production()
+app = FastAPI(
+    title="Gecko Trade API",
+    version="8.1.0",
+    lifespan=lifespan,
+    docs_url=None if _prod else "/docs",
+    redoc_url=None if _prod else "/redoc",
+    openapi_url=None if _prod else "/openapi.json",
+)
 
+app.add_middleware(SecurityMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=get_allowed_origins(),
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key", "Authorization"],
 )
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -102,14 +112,15 @@ async def get_ipos():
 
 
 class IpoReq(BaseModel):
-    name: str
+    name: str = Field(..., min_length=1, max_length=120)
 
 
 @app.post("/api/ipo/analyze")
 async def ipo_analyze(req: IpoReq):
-    if not req.name.strip():
+    cleaned = req.name.strip()
+    if not cleaned:
         raise HTTPException(status_code=400, detail="IPO name required")
-    return await analyze_custom_ipo(req.name)
+    return await analyze_custom_ipo(cleaned)
 
 
 @app.get("/api/stocks")
@@ -118,6 +129,26 @@ async def get_stocks():
     for row in engine.scanner_snapshot():
         live_map[row["id"]] = row
     return {"stocks": list_stock_profiles(live_map)}
+
+
+GLOBAL_INDICES = [
+    {"id": "NIFTY", "name": "NIFTY 50", "yahoo": "^NSEI", "region": "India", "currency": "INR", "ref_close": 25280.40, "chg_pct": -0.96},
+    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yahoo": "^NSEBANK", "region": "India", "currency": "INR", "ref_close": 62977.10, "chg_pct": -0.02},
+    {"id": "SENSEX", "name": "BSE SENSEX", "yahoo": "^BSESN", "region": "India", "currency": "INR", "ref_close": 82141.19, "chg_pct": -0.99},
+    {"id": "INDIAVIX", "name": "India VIX", "yahoo": "^INDIAVIX", "region": "India", "currency": "", "ref_close": 12.66, "chg_pct": -3.19},
+    {"id": "SPX", "name": "S&P 500", "yahoo": "^GSPC", "region": "US", "currency": "USD", "ref_close": 7430.93, "chg_pct": 0.71},
+    {"id": "IXIC", "name": "NASDAQ", "yahoo": "^IXIC", "region": "US", "currency": "USD", "ref_close": 25187.15, "chg_pct": 0.63},
+    {"id": "DJI", "name": "Dow Jones", "yahoo": "^DJI", "region": "US", "currency": "USD", "ref_close": 50539.15, "chg_pct": 0.86},
+    {"id": "FTSE", "name": "FTSE 100", "yahoo": "^FTSE", "region": "UK", "currency": "GBP", "ref_close": 10938.00, "chg_pct": 0.28},
+    {"id": "DAX", "name": "DAX 40", "yahoo": "^GDAXI", "region": "Germany", "currency": "EUR", "ref_close": 26305.62, "chg_pct": 1.41},
+    {"id": "N225", "name": "Nikkei 225", "yahoo": "^N225", "region": "Japan", "currency": "JPY", "ref_close": 60245.04, "chg_pct": -0.61},
+    {"id": "HSI", "name": "Hang Seng", "yahoo": "^HSI", "region": "Hong Kong", "currency": "HKD", "ref_close": 22697.41, "chg_pct": 0.46},
+]
+
+
+@app.get("/api/global-indices")
+async def get_global_indices():
+    return {"as_of": "2026-12-24", "indices": GLOBAL_INDICES}
 
 
 @app.get("/api/health")
@@ -139,20 +170,20 @@ async def get_state():
 
 @app.get("/api/analyze/{asset_id}")
 async def analyze(asset_id: str):
-    aid = asset_id.upper()
+    aid = validate_symbol(asset_id)
     if aid not in ASSET_MAP:
         raise HTTPException(status_code=404, detail="Unknown asset id")
     return engine.analyze_asset(aid)
 
 
 class SelectReq(BaseModel):
-    asset_id: str
-    timeframe: Optional[str] = None
+    asset_id: str = Field(..., min_length=1, max_length=20)
+    timeframe: Optional[str] = Field(default=None, max_length=8)
 
 
 @app.post("/api/select")
 async def select_asset(req: SelectReq):
-    aid = req.asset_id.upper()
+    aid = validate_symbol(req.asset_id)
     if aid not in ASSET_MAP:
         raise HTTPException(status_code=404, detail="Unknown asset id")
     engine.selected_asset_id = aid
@@ -164,10 +195,10 @@ async def select_asset(req: SelectReq):
 class ConfigReq(BaseModel):
     auto_decide: Optional[bool] = None
     auto_rotate: Optional[bool] = None
-    min_confidence: Optional[int] = None
-    position_size_pct: Optional[int] = None
-    max_daily_loss: Optional[float] = None
-    cooldown_cycles: Optional[int] = None
+    min_confidence: Optional[int] = Field(default=None, ge=50, le=95)
+    position_size_pct: Optional[int] = Field(default=None, ge=1, le=50)
+    max_daily_loss: Optional[float] = Field(default=None, ge=100, le=10_000_000)
+    cooldown_cycles: Optional[int] = Field(default=None, ge=0, le=200)
     trailing_sl: Optional[bool] = None
     reversal_exit: Optional[bool] = None
 
@@ -189,17 +220,17 @@ async def update_config(req: ConfigReq):
 
 
 class TradeReq(BaseModel):
-    action: str  # "CE", "PE", or "EXIT"
-    asset_id: Optional[str] = None
+    action: str = Field(..., min_length=2, max_length=10)  # "CE", "PE", or "EXIT"
+    asset_id: Optional[str] = Field(default=None, max_length=20)
 
 
 @app.post("/api/trade")
 async def manual_trade(req: TradeReq):
-    act = req.action.upper()
+    act = req.action.strip().upper()
     if act == "EXIT":
         engine.exit_position("Manual")
     elif act in ("CE", "PE"):
-        aid = (req.asset_id or engine.selected_asset_id).upper()
+        aid = validate_symbol(req.asset_id or engine.selected_asset_id)
         if aid not in ASSET_MAP:
             raise HTTPException(status_code=404, detail="Unknown asset id")
         engine.enter_position(aid, act, source="Manual")
@@ -209,15 +240,16 @@ async def manual_trade(req: TradeReq):
 
 
 class NewsReq(BaseModel):
-    text: str
+    text: str = Field(..., min_length=1, max_length=500)
 
 
 @app.post("/api/news/inject")
 async def inject_news(req: NewsReq):
-    if not req.text.strip():
+    cleaned = req.text.strip()
+    if not cleaned:
         raise HTTPException(status_code=400, detail="Headline text required")
     asset = ASSET_MAP[engine.selected_asset_id]
-    entry = engine.news.inject_custom(req.text, asset["tags"])
+    entry = engine.news.inject_custom(cleaned, asset["tags"])
     engine.market.bias[asset["id"]] += entry["score"] * 0.45
     engine.log("NEWS", f"[CUSTOM] {entry['text']} ({entry['score']:+.2f})")
     return {"injected": entry, "state": engine.build_payload()}
@@ -231,7 +263,7 @@ async def reset_account():
 
 @app.post("/api/backtest/{asset_id}")
 async def backtest_asset(asset_id: str):
-    aid = asset_id.upper()
+    aid = validate_symbol(asset_id)
     if aid not in ASSET_MAP:
         raise HTTPException(status_code=404, detail="Unknown asset id")
     asset = ASSET_MAP[aid]

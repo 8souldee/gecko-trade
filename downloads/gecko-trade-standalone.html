@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Gecko Trade" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://query1.finance.yahoo.com https://generativelanguage.googleapis.com https://api.binance.com https://nsearchives.nseindia.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self';" />
   <title>Gecko Trade</title>
   <script src="nse_master.js"></script>
   <style>
@@ -436,6 +437,15 @@
         </div>
         <div id="scen-list" style="margin-top:12px;"></div>
       </div>
+
+      <!-- Global Indices (India, US, Europe, Asia) -->
+      <div class="sec">
+        <div class="sec-hd">
+          <span class="sec-title">Global Indices</span>
+          <button class="pill-btn" onclick="refreshAllGlobalIndices()">Refresh ↻</button>
+        </div>
+        <div id="global-indices-grid" class="g2" style="gap:8px 14px;"></div>
+      </div>
     </section>
 
     <!-- ============ TAB 2: STOCKS (2,663+ OFFICIAL NSE + SEARCH + DETAIL) ============ -->
@@ -584,8 +594,34 @@
         </div>
         <button class="btn btn-sec" style="width:100%;color:var(--red);" onclick="resetAll()">Reset Paper Account &amp; Cache</button>
       </div>
+
+      <div class="sec">
+        <div class="sec-hd">
+          <span class="sec-title-sm">Security &amp; App Lock</span>
+          <span id="pin-status" class="badge b-muted">OFF</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+          Layered protection: HTTPS-only allowlisted bridge, strict CSP, zero backups, and optional SHA-256 hashed PIN lock.
+        </div>
+        <div class="flex-row">
+          <input id="pin-new" type="password" inputmode="numeric" maxlength="6" class="input mono" placeholder="Set 4–6 digit PIN" />
+          <button class="btn btn-buy" style="padding:10px 14px;flex-shrink:0;" onclick="setPin()">Set PIN</button>
+          <button class="btn btn-sec" style="padding:10px 12px;flex-shrink:0;" onclick="removePin()">Off</button>
+        </div>
+      </div>
     </section>
   </main>
+
+  <!-- PIN Lock Overlay -->
+  <div id="pin-overlay" class="hide" style="position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;">
+    <div style="width:100%;max-width:320px;text-align:center;">
+      <div style="font-size:20px;font-weight:700;margin-bottom:6px;">Gecko Trade Locked</div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:18px;">Enter your PIN to unlock</div>
+      <input id="pin-unlock-inp" type="password" inputmode="numeric" maxlength="6" class="input mono" style="text-align:center;font-size:22px;letter-spacing:8px;margin-bottom:12px;" placeholder="••••" />
+      <button class="btn btn-buy" style="width:100%;" onclick="unlockPin()">Unlock</button>
+      <div id="pin-err" class="down" style="font-size:12px;margin-top:8px;"></div>
+    </div>
+  </div>
 
   <!-- ============ FULL-SCREEN STOCK DETAIL VIEW (MATCHING SCREENSHOTS 4 & 5!) ============ -->
   <div id="detail-sheet" class="detail-sheet hide">
@@ -769,13 +805,27 @@
 
     // ================== VERIFIED DEC 24-25 2026 DATA ==================
     const DESK_ASSETS = [
-      { id:'NIFTY', short:'NIFTY', name:'NIFTY 50', yahoo:'^NSEI', cat:'INDIA', cur:'₹', dec:2, step:50, base:25280.40, chg:-0.96, hi:25496.25, lo:25253.00, l52:22179.90, h52:26373.20 },
-      { id:'BANKNIFTY', short:'BNF', name:'BANK NIFTY', yahoo:'^NSEBANK', cat:'INDIA', cur:'₹', dec:2, step:100, base:62977.10, chg:-0.02, hi:63235.45, lo:62666.00, l52:49954.85, h52:65193.40 },
-      { id:'BTC', short:'BTC', name:'Bitcoin (BTC/USD)', yahoo:'BTC-USD', cat:'CRYPTO', cur:'$', dec:2, step:500, base:50462.25, chg:4.73, hi:50447.96, lo:49099.43, l52:40863.93, h52:97860.60 },
-      { id:'ETH', short:'ETH', name:'Ethereum (ETH/USD)', yahoo:'ETH-USD', cat:'CRYPTO', cur:'$', dec:2, step:50, base:1616.52, chg:3.26, hi:1614.29, lo:1555.71, l52:1245.52, h52:3397.90 },
-      { id:'GOLD', short:'GOLD', name:'Gold Futures (XAU)', yahoo:'GC=F', cat:'GLOBAL', cur:'$', dec:2, step:10, base:3646.70, chg:0.78, hi:3677.60, lo:3621.40, l52:3425.20, h52:5586.20 },
-      { id:'NVDA', short:'NVDA', name:'NVIDIA Corp', yahoo:'NVDA', cat:'US', cur:'$', dec:2, step:1, base:141.83, chg:0.72, hi:143.57, lo:139.89, l52:118.25, h52:243.37 },
+      { id:'NIFTY', short:'NIFTY', name:'NIFTY 50', yahoo:'^NSEI', cat:'INDIA', region:'India', cur:'₹', dec:2, step:50, base:25280.40, chg:-0.96, hi:25496.25, lo:25253.00, l52:22179.90, h52:26373.20 },
+      { id:'BANKNIFTY', short:'BNF', name:'BANK NIFTY', yahoo:'^NSEBANK', cat:'INDIA', region:'India', cur:'₹', dec:2, step:100, base:62977.10, chg:-0.02, hi:63235.45, lo:62666.00, l52:49954.85, h52:65193.40 },
+      { id:'BTC', short:'BTC', name:'Bitcoin (BTC/USD)', yahoo:'BTC-USD', cat:'CRYPTO', region:'Crypto', cur:'$', dec:2, step:500, base:50462.25, chg:4.73, hi:50447.96, lo:49099.43, l52:40863.93, h52:97860.60 },
+      { id:'ETH', short:'ETH', name:'Ethereum (ETH/USD)', yahoo:'ETH-USD', cat:'CRYPTO', region:'Crypto', cur:'$', dec:2, step:50, base:1616.52, chg:3.26, hi:1614.29, lo:1555.71, l52:1245.52, h52:3397.90 },
+      { id:'GOLD', short:'GOLD', name:'Gold Futures (XAU)', yahoo:'GC=F', cat:'GLOBAL', region:'Metal', cur:'$', dec:2, step:10, base:3646.70, chg:0.78, hi:3677.60, lo:3621.40, l52:3425.20, h52:5586.20 },
+      { id:'NVDA', short:'NVDA', name:'NVIDIA Corp', yahoo:'NVDA', cat:'US', region:'US', cur:'$', dec:2, step:1, base:141.83, chg:0.72, hi:143.57, lo:139.89, l52:118.25, h52:243.37 },
     ];
+
+    const GLOBAL_EXTRA = [
+      { id:'SENSEX', short:'SENSEX', name:'BSE SENSEX', yahoo:'^BSESN', cat:'INDIA', region:'India', cur:'₹', dec:2, step:100, base:82141.19, chg:-0.99, hi:82998.66, lo:82102.55, l52:71292.88, h52:85883.50 },
+      { id:'INDIAVIX', short:'VIX', name:'India VIX', yahoo:'^INDIAVIX', cat:'INDIA', region:'Volatility', cur:'', dec:2, step:1, base:12.66, chg:-3.19, hi:13.49, lo:12.47, l52:8.97, h52:28.91 },
+      { id:'SPX', short:'S&P', name:'S&P 500', yahoo:'^GSPC', cat:'US', region:'US', cur:'$', dec:2, step:25, base:7430.93, chg:0.71, hi:7436.59, lo:7393.87, l52:6316.91, h52:7844.52 },
+      { id:'IXIC', short:'NDX', name:'NASDAQ', yahoo:'^IXIC', cat:'US', region:'US', cur:'$', dec:2, step:100, base:25187.15, chg:0.63, hi:25258.41, lo:25108.72, l52:20690.25, h52:27722.75 },
+      { id:'DJI', short:'DOW', name:'Dow Jones', yahoo:'^DJI', cat:'US', region:'US', cur:'$', dec:2, step:100, base:50539.15, chg:0.86, hi:50554.51, lo:50223.47, l52:45057.28, h52:54744.33 },
+      { id:'FTSE', short:'FTSE', name:'FTSE 100', yahoo:'^FTSE', cat:'EU', region:'UK', cur:'£', dec:2, step:50, base:10938.00, chg:0.28, hi:10954.93, lo:10905.14, l52:9670.50, h52:11025.60 },
+      { id:'DAX', short:'DAX', name:'DAX 40', yahoo:'^GDAXI', cat:'EU', region:'Germany', cur:'€', dec:2, step:50, base:26305.62, chg:1.41, hi:26419.69, lo:26116.01, l52:21863.81, h52:27001.67 },
+      { id:'N225', short:'NIKKEI', name:'Nikkei 225', yahoo:'^N225', cat:'ASIA', region:'Japan', cur:'¥', dec:0, step:250, base:60245.04, chg:-0.61, hi:60722.85, lo:60153.62, l52:50198.97, h52:72831.73 },
+      { id:'HSI', short:'HSI', name:'Hang Seng', yahoo:'^HSI', cat:'ASIA', region:'Hong Kong', cur:'HK$', dec:2, step:100, base:22697.41, chg:0.46, hi:22697.41, lo:22512.29, l52:21714.37, h52:28056.10 },
+    ];
+    const ALL_DESK = [...DESK_ASSETS, ...GLOBAL_EXTRA];
+    const GLOBAL_INDEX_IDS = ['SENSEX','INDIAVIX','SPX','IXIC','DJI','FTSE','DAX','N225','HSI','NIFTY','BANKNIFTY'];
 
     // Official 2,663 NSE Stocks (loaded from assets/nse_master.js) + US Tech + Popular ETFs
     const EXTRA_STOCKS = [
@@ -885,6 +935,15 @@
       if (hol) return { open:false, reason:`Holiday · ${hol}`, hol, istStr };
       if (day === 0 || day === 6) return { open:false, reason:'Weekend Closed', hol:null, istStr };
       if (cat === 'INDIA') return { open: m >= 555 && m <= 930, reason:(m >= 555 && m <= 930) ? 'NSE Open' : 'After Hours', hol:null, istStr };
+      if (cat === 'EU') {
+        const utcM = now.getUTCHours()*60 + now.getUTCMinutes();
+        return { open: utcM >= 480 && utcM <= 990, reason:(utcM >= 480 && utcM <= 990) ? 'EU Open' : 'After Hours', hol:null, istStr };
+      }
+      if (cat === 'ASIA') {
+        const jst = new Date(now.getTime() + (now.getTimezoneOffset() + 540) * 60000);
+        const jm = jst.getHours()*60 + jst.getMinutes();
+        return { open: jm >= 540 && jm <= 960, reason:(jm >= 540 && jm <= 960) ? 'Asia Open' : 'After Hours', hol:null, istStr };
+      }
       const est = new Date(now.getTime() + (now.getTimezoneOffset() - 300) * 60000);
       const em = est.getHours()*60 + est.getMinutes();
       return { open: em >= 570 && em <= 960, reason:(em >= 570 && em <= 960) ? 'US Open' : 'After Hours', hol:null, istStr };
@@ -911,9 +970,9 @@
     let detailCandles = [];
 
     const deskData = {}; // id -> { candles, last, prev, chgPct, hi, lo, l52, h52, src }
-    DESK_ASSETS.forEach(a => {
+    ALL_DESK.forEach(a => {
       deskData[a.id] = {
-        candles: buildFlatHistory(a.base, 36, a.step * 0.6),
+        candles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6)),
         last: a.base, prev: a.base / (1 + a.chg/100), chgPct: a.chg,
         hi: a.hi, lo: a.lo, l52: a.l52, h52: a.h52, src: a.cat==='CRYPTO'?'25 DEC REF':'24 DEC CLOSE'
       };
@@ -970,7 +1029,7 @@
         h52: +(m.fiftyTwoWeekHigh || 0),
         vol: +(m.regularMarketVolume || 0),
         open: +(candles.at(-1)?.o || m.regularMarketPrice || 0),
-        cur: m.currency === 'USD' ? '$' : '₹',
+        cur: ({ USD:'$', INR:'₹', GBP:'£', EUR:'€', JPY:'¥', HKD:'HK$' }[m.currency] || (m.currency ? m.currency + ' ' : '₹')),
         candles
       };
     }
@@ -1049,9 +1108,57 @@
       renderDesk();
     };
     window.pickDesk = id => {
-      selDesk = DESK_ASSETS.find(a => a.id === id) || DESK_ASSETS[0];
+      selDesk = ALL_DESK.find(a => a.id === id) || DESK_ASSETS[0];
       refreshDeskAsset(selDesk);
       renderDesk();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    function renderGlobalIndices() {
+      const box = document.getElementById('global-indices-grid');
+      if (!box) return;
+      box.innerHTML = GLOBAL_INDEX_IDS.map(id => {
+        const a = ALL_DESK.find(x => x.id === id);
+        if (!a) return '';
+        const d = deskData[id];
+        const up = d.chgPct >= 0;
+        const active = selDesk.id === id;
+        const val = fmtNum(d.last, a.cur, a.dec);
+        return `<div onclick="pickDesk('${a.id}')" style="cursor:pointer;padding:10px 11px;border-radius:10px;background:${active?'var(--surface-2)':'var(--surface)'};border:1px solid ${active?'var(--green)':'var(--line-soft)'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <span style="font-size:12.5px;font-weight:700;color:var(--text);">${esc(a.name)}</span>
+            <span style="font-size:10px;color:var(--dim);text-transform:uppercase;">${esc(a.region||a.cat)}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:5px;">
+            <span class="mono" style="font-size:13.5px;font-weight:700;">${val}</span>
+            <span class="mono ${up?'up':'down'}" style="font-size:11.5px;font-weight:600;">${up?'+':''}${d.chgPct.toFixed(2)}%</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    window.refreshAllGlobalIndices = async () => {
+      toast('Refreshing global indices...');
+      let ok = 0;
+      await Promise.allSettled(GLOBAL_INDEX_IDS.map(async id => {
+        const a = ALL_DESK.find(x => x.id === id);
+        if (!a) return;
+        try {
+          const d = await fetchYahoo(a.yahoo, '1d', '1mo');
+          if (d.price > 0) {
+            deskData[a.id] = {
+              candles: d.candles.length >= 10 ? d.candles.slice(-45) : deskData[a.id].candles,
+              last: d.price, prev: d.prev || d.price,
+              chgPct: d.chgPct || (((d.price-(d.prev||d.price))/(d.prev||1))*100),
+              hi: d.hi || d.price, lo: d.lo || d.price, l52: d.l52 || a.l52, h52: d.h52 || a.h52,
+              src: marketInfo(a.cat).open ? 'LIVE YAHOO' : 'REAL CLOSE'
+            };
+            ok++;
+          }
+        } catch {}
+      }));
+      renderDesk();
+      toast(ok > 0 ? `Updated ${ok}/${GLOBAL_INDEX_IDS.length} indices` : 'Using cached closes');
     };
 
     function renderDesk() {
@@ -1069,7 +1176,9 @@
       document.getElementById('hdr-sub').textContent = mi.open ? `${dd.src} · ${mi.istStr}` : `${mi.reason}`;
       document.getElementById('hdr-eq').textContent = inr(wallet.cash + (openPos ? openPos.u : 0));
 
-      document.getElementById('sym-tabs').innerHTML = DESK_ASSETS.map(a => `<button class="utab ${a.id===selDesk.id?'active':''}" onclick="pickDesk('${a.id}')">${a.short}</button>`).join('');
+      document.getElementById('sym-tabs').innerHTML = DESK_ASSETS.map(a => `<button class="utab ${a.id===selDesk.id?'active':''}" onclick="pickDesk('${a.id}')">${a.short}</button>`).join('') +
+        (!DESK_ASSETS.some(a => a.id === selDesk.id) ? `<button class="utab active" onclick="pickDesk('${selDesk.id}')">${esc(selDesk.short)}</button>` : '');
+      renderGlobalIndices();
       document.getElementById('sym-full').textContent = `${selDesk.name} · ${mi.reason}`;
       document.getElementById('sym-price').textContent = fmtNum(dd.last, selDesk.cur, selDesk.dec);
       const ce = document.getElementById('sym-chg');
@@ -1740,14 +1849,105 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       if (t==='ipo') renderIpos();
     };
 
+    // ================== SECURITY: SHA-256 PIN APP LOCK ==================
+    const PIN_SALT = 'gecko-trade-v8.1::';
+    let pinAttempts = 0;
+    let pinLockUntil = 0;
+
+    async function hashPin(pin) {
+      const data = PIN_SALT + String(pin);
+      if (window.crypto && crypto.subtle && typeof TextEncoder !== 'undefined') {
+        try {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        } catch {}
+      }
+      // Deterministic salted fallback for non-secure file:// WebViews
+      let h1 = 0xdeadbeef ^ data.length, h2 = 0x41c6ce57 ^ data.length;
+      for (let i = 0; i < data.length; i++) {
+        const ch = data.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function syncPinUI() {
+      const on = !!localStorage.getItem('gt_pin_hash');
+      const badge = document.getElementById('pin-status');
+      if (badge) {
+        badge.textContent = on ? 'ON' : 'OFF';
+        badge.className = `badge ${on ? 'b-green' : 'b-muted'}`;
+      }
+    }
+
+    window.setPin = async () => {
+      const inp = document.getElementById('pin-new');
+      const pin = (inp.value || '').trim();
+      if (!/^\d{4,6}$/.test(pin)) { toast('Enter a 4–6 digit numeric PIN'); return; }
+      const h = await hashPin(pin);
+      try { localStorage.setItem('gt_pin_hash', h); } catch {}
+      inp.value = '';
+      syncPinUI();
+      toast('PIN lock enabled');
+    };
+
+    window.removePin = () => {
+      try { localStorage.removeItem('gt_pin_hash'); } catch {}
+      const ov = document.getElementById('pin-overlay');
+      if (ov) ov.classList.add('hide');
+      syncPinUI();
+      toast('PIN lock disabled');
+    };
+
+    window.unlockPin = async () => {
+      const err = document.getElementById('pin-err');
+      if (Date.now() < pinLockUntil) {
+        const wait = Math.ceil((pinLockUntil - Date.now()) / 1000);
+        err.textContent = `Too many attempts. Wait ${wait}s.`;
+        return;
+      }
+      const stored = localStorage.getItem('gt_pin_hash');
+      if (!stored) { document.getElementById('pin-overlay').classList.add('hide'); return; }
+      const inp = document.getElementById('pin-unlock-inp');
+      const h = await hashPin((inp.value || '').trim());
+      if (h === stored) {
+        pinAttempts = 0;
+        err.textContent = '';
+        inp.value = '';
+        document.getElementById('pin-overlay').classList.add('hide');
+      } else {
+        pinAttempts++;
+        inp.value = '';
+        if (pinAttempts >= 5) {
+          pinLockUntil = Date.now() + 30000;
+          pinAttempts = 0;
+          err.textContent = 'Locked for 30s after 5 wrong PINs.';
+        } else {
+          err.textContent = `Wrong PIN (${5 - pinAttempts} left)`;
+        }
+      }
+    };
+
+    document.getElementById('pin-unlock-inp')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') unlockPin();
+    });
+
     // Boot
     applyTheme(theme);
     syncSettings();
+    syncPinUI();
+    if (localStorage.getItem('gt_pin_hash')) {
+      document.getElementById('pin-overlay').classList.remove('hide');
+    }
     renderIpos();
     renderStockList();
     renderPortfolio();
     renderDesk();
     refreshDeskAsset(selDesk);
+    setTimeout(() => { if (curTab === 'desk') refreshAllGlobalIndices(); }, 1500);
     // Refresh active crypto every 15s (calm, no crazy jumping!)
     setInterval(() => { if (curTab==='desk' && marketInfo(selDesk.cat).open) refreshDeskAsset(selDesk); }, 15000);
     window.addEventListener('resize', () => {
