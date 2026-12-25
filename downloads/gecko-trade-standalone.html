@@ -337,15 +337,22 @@
 
       <div class="sec">
         <div class="sec-hd">
-          <span class="sec-title">Metrics</span>
+          <span class="sec-title">Prediction Model · 8-Factor Ensemble</span>
           <span class="sec-right mono" id="opt-line">—</span>
+        </div>
+        <div class="kv-4 mono" style="margin-bottom:8px;">
+          <div><div class="kv-lbl">Grade</div><div class="kv-val" id="m-grade">—</div></div>
+          <div><div class="kv-lbl">Agree</div><div class="kv-val" id="m-agree">—</div></div>
+          <div><div class="kv-lbl">Regime</div><div class="kv-val" id="m-regime" style="font-size:12px;">—</div></div>
+          <div><div class="kv-lbl">Size</div><div class="kv-val" id="m-size">—</div></div>
         </div>
         <div class="kv-4 mono">
           <div><div class="kv-lbl">Micro</div><div class="kv-val" id="m-micro">0</div></div>
           <div><div class="kv-lbl">Macro</div><div class="kv-val" id="m-macro">0</div></div>
-          <div><div class="kv-lbl">RSI</div><div class="kv-val" id="m-rsi">—</div></div>
+          <div><div class="kv-lbl">RSI / ST</div><div class="kv-val" id="m-rsi" style="font-size:12.5px;">—</div></div>
           <div><div class="kv-lbl">ADX</div><div class="kv-val" id="m-adx">—</div></div>
         </div>
+        <div id="m-note" style="font-size:11.5px;color:var(--muted);margin-top:8px;">—</div>
       </div>
 
       <div class="sec">
@@ -405,7 +412,7 @@
     <!-- ============ STOCKS SEARCH + GROWW PORTFOLIO ============ -->
     <section id="v-stocks" class="hide">
       <div class="sub-tabs" style="padding-top:6px;">
-        <button class="sub-tab active" data-sk="explore" onclick="setStockTab('explore')">Search Stocks (38)</button>
+        <button class="sub-tab active" data-sk="explore" onclick="setStockTab('explore')">Search Stocks (105+)</button>
         <button class="sub-tab" data-sk="portfolio" onclick="setStockTab('portfolio')">My Groww Portfolio</button>
       </div>
 
@@ -566,48 +573,144 @@
       { id:'XAUUSD', name:'GOLD', short:'GOLD', cat:'GLOBAL', tags:['GLOBAL','GOLD','US'], base:2648, vol:4, step:10, cur:'$', dec:2 },
     ];
 
-    // 38 Popular NSE & US Stocks for Instant Search & Sector Filtering
+    // 105+ Popular NSE, US Stocks & ETFs for Instant Search & Sector Filtering
     const ALL_STOCKS = [
+      // Banks, NBFC & Insurance
       { sym:'HDFCBANK', name:'HDFC Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹1' },
       { sym:'ICICIBANK', name:'ICICI Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
       { sym:'SBIN', name:'State Bank of India', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹1' },
       { sym:'AXISBANK', name:'Axis Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
       { sym:'KOTAKBANK', name:'Kotak Mahindra Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹5' },
+      { sym:'INDUSINDBK', name:'IndusInd Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹10' },
+      { sym:'BANKBARODA', name:'Bank of Baroda', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'PNB', name:'Punjab National Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'CANBK', name:'Canara Bank', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'FEDERALBNK', name:'Federal Bank', ex:'NSE', sec:'Bank', cap:'Mid', fv:'₹2' },
+      { sym:'IDFCFIRSTB', name:'IDFC First Bank', ex:'NSE', sec:'Bank', cap:'Mid', fv:'₹10' },
       { sym:'BAJFINANCE', name:'Bajaj Finance', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'BAJAJFINSV', name:'Bajaj Finserv', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹1' },
       { sym:'JIOFIN', name:'Jio Financial Services', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹10' },
+      { sym:'SHRIRAMFIN', name:'Shriram Finance', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'CHOLAFIN', name:'Cholamandalam Inv', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'MUTHOOTFIN', name:'Muthoot Finance', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹10' },
+      { sym:'SBILIFE', name:'SBI Life Insurance', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹10' },
+      { sym:'HDFCLIFE', name:'HDFC Life Insurance', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹10' },
+      { sym:'BSE', name:'BSE Limited', ex:'NSE', sec:'Bank', cap:'Large', fv:'₹2' },
+      { sym:'CDSL', name:'CDSL', ex:'NSE', sec:'Bank', cap:'Mid', fv:'₹10' },
+      { sym:'ANGELONE', name:'Angel One', ex:'NSE', sec:'Bank', cap:'Mid', fv:'₹10' },
+      // IT & Software
       { sym:'TCS', name:'Tata Consultancy Services', ex:'NSE', sec:'IT', cap:'Large', fv:'₹1' },
       { sym:'INFY', name:'Infosys', ex:'NSE', sec:'IT', cap:'Large', fv:'₹5' },
       { sym:'HCLTECH', name:'HCL Technologies', ex:'NSE', sec:'IT', cap:'Large', fv:'₹2' },
       { sym:'WIPRO', name:'Wipro', ex:'NSE', sec:'IT', cap:'Large', fv:'₹2' },
       { sym:'TECHM', name:'Tech Mahindra', ex:'NSE', sec:'IT', cap:'Large', fv:'₹5' },
+      { sym:'LTIM', name:'LTIMindtree', ex:'NSE', sec:'IT', cap:'Large', fv:'₹1' },
+      { sym:'PERSISTENT', name:'Persistent Systems', ex:'NSE', sec:'IT', cap:'Mid', fv:'₹5' },
+      { sym:'COFORGE', name:'Coforge', ex:'NSE', sec:'IT', cap:'Mid', fv:'₹10' },
+      { sym:'KPITTECH', name:'KPIT Technologies', ex:'NSE', sec:'IT', cap:'Mid', fv:'₹10' },
+      { sym:'TATAELXSI', name:'Tata Elxsi', ex:'NSE', sec:'IT', cap:'Mid', fv:'₹10' },
+      { sym:'DIXON', name:'Dixon Technologies', ex:'NSE', sec:'IT', cap:'Large', fv:'₹2' },
+      // Energy & Power
       { sym:'RELIANCE', name:'Reliance Industries', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
       { sym:'NTPC', name:'NTPC', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
       { sym:'POWERGRID', name:'Power Grid Corp', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
       { sym:'ONGC', name:'ONGC', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹5' },
+      { sym:'COALINDIA', name:'Coal India', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
       { sym:'ADANIENT', name:'Adani Enterprises', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹1' },
+      { sym:'ADANIGREEN', name:'Adani Green Energy', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
+      { sym:'ADANIPOWER', name:'Adani Power', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
+      { sym:'TATAPOWER', name:'Tata Power', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹1' },
+      { sym:'JSWENERGY', name:'JSW Energy', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
+      { sym:'IOC', name:'Indian Oil Corp', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
+      { sym:'BPCL', name:'Bharat Petroleum', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
+      { sym:'GAIL', name:'GAIL India', ex:'NSE', sec:'Energy', cap:'Large', fv:'₹10' },
+      { sym:'SUZLON', name:'Suzlon Energy', ex:'NSE', sec:'Energy', cap:'Mid', fv:'₹2' },
+      { sym:'IREDA', name:'IREDA', ex:'NSE', sec:'Energy', cap:'Mid', fv:'₹10' },
+      // Auto & EV
       { sym:'TATAMOTORS', name:'Tata Motors', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹2' },
       { sym:'M&M', name:'Mahindra & Mahindra', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹5' },
       { sym:'MARUTI', name:'Maruti Suzuki', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹5' },
       { sym:'BAJAJ-AUTO', name:'Bajaj Auto', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹10' },
+      { sym:'EICHERMOT', name:'Eicher Motors', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹1' },
+      { sym:'HEROMOTOCO', name:'Hero MotoCorp', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹2' },
+      { sym:'TVSMOTOR', name:'TVS Motor', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹1' },
+      { sym:'ASHOKLEY', name:'Ashok Leyland', ex:'NSE', sec:'Auto', cap:'Mid', fv:'₹1' },
+      { sym:'MOTHERSON', name:'Samvardhana Motherson', ex:'NSE', sec:'Auto', cap:'Large', fv:'₹1' },
+      { sym:'OLAELEC', name:'Ola Electric', ex:'NSE', sec:'Auto', cap:'Mid', fv:'₹10' },
+      // Pharma & Healthcare
       { sym:'SUNPHARMA', name:'Sun Pharmaceutical', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹1' },
       { sym:'CIPLA', name:'Cipla', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹2' },
       { sym:'DRREDDY', name:"Dr. Reddy's Labs", ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹1' },
+      { sym:'DIVISLAB', name:"Divi's Laboratories", ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹2' },
+      { sym:'LUPIN', name:'Lupin', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹2' },
+      { sym:'AUROPHARMA', name:'Aurobindo Pharma', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹1' },
+      { sym:'APOLLOHOSP', name:'Apollo Hospitals', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹5' },
+      { sym:'MAXHEALTH', name:'Max Healthcare', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹10' },
+      { sym:'TORNTPHARM', name:'Torrent Pharma', ex:'NSE', sec:'Pharma', cap:'Large', fv:'₹5' },
+      // FMCG & Consumer
       { sym:'ITC', name:'ITC', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
       { sym:'HINDUNILVR', name:'Hindustan Unilever', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'NESTLEIND', name:'Nestle India', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'BRITANNIA', name:'Britannia Industries', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'DABUR', name:'Dabur India', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'TATACONSUM', name:'Tata Consumer', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'GODREJCP', name:'Godrej Consumer', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
       { sym:'TITAN', name:'Titan Company', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
       { sym:'TRENT', name:'Trent', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
       { sym:'ETERNAL', name:'Eternal (Zomato)', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
-      { sym:'BHARTIARTL', name:'Bharti Airtel', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹5' },
+      { sym:'SWIGGY', name:'Swiggy', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'DMART', name:'Avenue Supermarts (DMart)', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹10' },
+      { sym:'VBL', name:'Varun Beverages', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹2' },
+      { sym:'INDIGO', name:'InterGlobe Aviation', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹10' },
+      { sym:'ASIANPAINT', name:'Asian Paints', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      { sym:'PIDILITIND', name:'Pidilite Industries', ex:'NSE', sec:'FMCG', cap:'Large', fv:'₹1' },
+      // Infra, Metals, Telecom & Railways
       { sym:'LT', name:'Larsen & Toubro', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹2' },
+      { sym:'ULTRACEMCO', name:'UltraTech Cement', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹10' },
+      { sym:'GRASIM', name:'Grasim Industries', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹2' },
+      { sym:'ADANIPORTS', name:'Adani Ports & SEZ', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹2' },
+      { sym:'BHARTIARTL', name:'Bharti Airtel', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹5' },
+      { sym:'TATASTEEL', name:'Tata Steel', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹1' },
+      { sym:'JSWSTEEL', name:'JSW Steel', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹1' },
+      { sym:'HINDALCO', name:'Hindalco Industries', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹1' },
+      { sym:'VEDL', name:'Vedanta', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹1' },
+      { sym:'RVNL', name:'Rail Vikas Nigam', ex:'NSE', sec:'Infra', cap:'Mid', fv:'₹10' },
+      { sym:'IRFC', name:'IRFC', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹10' },
+      { sym:'IRCTC', name:'IRCTC', ex:'NSE', sec:'Infra', cap:'Mid', fv:'₹2' },
+      // Defence & Aerospace
       { sym:'HAL', name:'Hindustan Aeronautics', ex:'NSE', sec:'Defence', cap:'Large', fv:'₹5' },
       { sym:'BEL', name:'Bharat Electronics', ex:'NSE', sec:'Defence', cap:'Large', fv:'₹1' },
-      { sym:'TATASTEEL', name:'Tata Steel', ex:'NSE', sec:'Infra', cap:'Large', fv:'₹1' },
+      { sym:'BDL', name:'Bharat Dynamics', ex:'NSE', sec:'Defence', cap:'Mid', fv:'₹5' },
+      { sym:'MAZDOCK', name:'Mazagon Dock Shipbuilders', ex:'NSE', sec:'Defence', cap:'Mid', fv:'₹5' },
+      { sym:'COCHINSHIP', name:'Cochin Shipyard', ex:'NSE', sec:'Defence', cap:'Mid', fv:'₹5' },
+      // US & Global Leaders
       { sym:'NVDA', name:'NVIDIA', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.001' },
       { sym:'AAPL', name:'Apple', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.00001' },
       { sym:'MSFT', name:'Microsoft', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.000006' },
       { sym:'GOOGL', name:'Alphabet (Google)', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.001' },
+      { sym:'AMZN', name:'Amazon', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.01' },
+      { sym:'META', name:'Meta Platforms', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.000006' },
+      { sym:'TSLA', name:'Tesla', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.001' },
+      { sym:'AMD', name:'AMD', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.01' },
+      { sym:'AVGO', name:'Broadcom', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.001' },
+      { sym:'NFLX', name:'Netflix', ex:'NASDAQ', sec:'US Tech', cap:'Mega', fv:'$0.001' },
+      // Popular ETFs
+      { sym:'NIFTYBEES', name:'Nippon Nifty 50 ETF', ex:'NSE', sec:'ETF', cap:'ETF', fv:'₹1' },
+      { sym:'BANKBEES', name:'Nippon Bank BeES ETF', ex:'NSE', sec:'ETF', cap:'ETF', fv:'₹1' },
+      { sym:'GOLDBEES', name:'Nippon Gold BeES ETF', ex:'NSE', sec:'ETF', cap:'ETF', fv:'₹1' },
+      { sym:'SILVERBEES', name:'Nippon Silver BeES ETF', ex:'NSE', sec:'ETF', cap:'ETF', fv:'₹1' },
+      { sym:'ITBEES', name:'Nippon IT BeES ETF', ex:'NSE', sec:'ETF', cap:'ETF', fv:'₹1' },
     ];
-    const SECTORS = ['All','Bank','IT','Energy','Auto','Pharma','FMCG','Infra','Defence','US Tech'];
+    const SECTORS = ['All','Watchlist','Bank','IT','Energy','Auto','Pharma','FMCG','Infra','Defence','US Tech','ETF'];
+    let watchlist = JSON.parse(localStorage.getItem('gt_watchlist') || '[]');
+    window.toggleWatch = (sym, e) => {
+      if (e) e.stopPropagation();
+      const idx = watchlist.indexOf(sym);
+      if (idx >= 0) watchlist.splice(idx, 1); else watchlist.push(sym);
+      localStorage.setItem('gt_watchlist', JSON.stringify(watchlist));
+      toast(idx >= 0 ? `Removed ${sym}` : `Starred ${sym}`);
+      renderStocks();
+    };
 
     const IPOS = [
       { name:'Transline Technologies', stage:'UPCOMING', dates:'28–30 Dec 2026', list:'04 Jan 2027', band:'₹252 – ₹265', lot:'56 shares', size:'₹429.07 Cr', sub:'Opens Mon', gmp:'+₹18 (+6.8%)', sector:'Tech & Surveillance' },
@@ -702,24 +805,78 @@
     }
 
     function ema(arr,n){const k=2/(n+1),out=[arr[0]];for(let i=1;i<arr.length;i++)out.push(arr[i]*k+out[i-1]*(1-k));return out;}
-    function rsi(arr,n=14){let g=0,l=0;for(let i=arr.length-n;i<arr.length;i++){const d=arr[i]-arr[i-1];if(d>=0)g+=d;else l-=d;}return l===0?100:100-100/(1+g/l);}
+    function rsi(arr,n=14){let g=0,l=0;for(let i=Math.max(1,arr.length-n);i<arr.length;i++){const d=arr[i]-arr[i-1];if(d>=0)g+=d;else l-=d;}return l===0?100:100-100/(1+g/l);}
     function vwap(cs){let pv=0,v=0;return cs.map(c=>{pv+=((c.h+c.l+c.c)/3)*c.v;v+=c.v;return pv/(v||1);});}
+    function calcADX(cs, n=14){
+      if(cs.length<n+2)return 20;
+      let pdm=0, mdm=0, tr=0;
+      for(let i=cs.length-n;i<cs.length;i++){
+        const up=cs[i].h-cs[i-1].h, dn=cs[i-1].l-cs[i].l;
+        pdm+=(up>dn&&up>0)?up:0; mdm+=(dn>up&&dn>0)?dn:0;
+        tr+=Math.max(cs[i].h-cs[i].l, Math.abs(cs[i].h-cs[i-1].c), Math.abs(cs[i].l-cs[i-1].c));
+      }
+      const pdi=100*pdm/(tr||1e-6), mdi=100*mdm/(tr||1e-6);
+      return clamp(100*Math.abs(pdi-mdi)/Math.max(pdi+mdi,1e-6), 0, 100);
+    }
+    function calcSupertrendDir(cs, n=10, mult=2.8){
+      if(cs.length<n+2)return 'BULL';
+      const atr=cs.slice(-n).reduce((s,c)=>s+(c.h-c.l),0)/n;
+      const mid=(cs[cs.length-1].h+cs[cs.length-1].l)/2;
+      const prevC=cs[cs.length-2].c, curC=cs[cs.length-1].c;
+      return curC >= (mid - mult*atr*0.45) && curC >= prevC*0.999 ? 'BULL' : 'BEAR';
+    }
+    function calcBBWidthPct(closes, n=20){
+      const sl=closes.slice(-n);
+      const mean=sl.reduce((a,b)=>a+b,0)/sl.length;
+      const sd=Math.sqrt(sl.reduce((a,b)=>a+(b-mean)**2,0)/sl.length);
+      return ((4*sd)/(mean||1))*100;
+    }
 
     function analyze(a, stepLock=false) {
       const st=state[a.id], cs=st.cs, closes=cs.map(c=>c.c), last=closes[closes.length-1];
-      const e9=ema(closes,9), e21=ema(closes,21), vw=vwap(cs), r=rsi(closes,14);
+      const e9=ema(closes,9), e21=ema(closes,21), e50=ema(closes,Math.min(35,closes.length));
+      const e12=ema(closes,12), e26=ema(closes,26);
+      const macdLine=e12.map((v,i)=>v-e26[i]), macdSig=ema(macdLine,9);
+      const macdHist=macdLine[macdLine.length-1]-macdSig[macdSig.length-1];
+      const vw=vwap(cs), r=rsi(closes,14), adx=Math.round(calcADX(cs,14));
       const atr=cs.slice(-14).reduce((s,c)=>s+(c.h-c.l),0)/14 || a.vol;
-      const trend=clamp(((e9[e9.length-1]-e21[e21.length-1])/last)*24000+((last-vw[vw.length-1])/last)*14000,-100,100);
-      const mom=clamp((r-50)*2.1,-100,100);
-      const mtf=(last>=e9[e9.length-1]?35:-35)+(e9[e9.length-1]>=e21[e21.length-1]?35:-35);
-      const flow=clamp((st.flow-1)*180,-100,100);
+      const stDir=calcSupertrendDir(cs,10,2.8);
+      const bbW=calcBBWidthPct(closes,20);
+
+      // 8-Factor Votes (-1 bear, 0 neutral, +1 bull)
+      const fEma = e9[e9.length-1] > e21[e21.length-1] ? 1 : -1;
+      const fEma50 = last > e50[e50.length-1] ? 1 : -1;
+      const fVwap = last > vw[vw.length-1] ? 1 : -1;
+      const fRsi = r >= 54 ? 1 : r <= 46 ? -1 : 0;
+      const fMacd = macdHist > 0 ? 1 : macdHist < 0 ? -1 : 0;
+      const fSt = stDir === 'BULL' ? 1 : -1;
+      const fFlow = st.flow >= 1.03 ? 1 : st.flow <= 0.97 ? -1 : 0;
       const scoped=news.filter(n=>n.country==='CUSTOM'||n.tags.some(t=>a.tags.includes(t)));
       const macro=scoped.length?clamp((scoped.slice(0,5).reduce((s,n)=>s+n.score,0)/Math.min(5,scoped.length))*100,-100,100):0;
+      const fMacro = macro >= 12 ? 1 : macro <= -12 ? -1 : 0;
+
+      const votes=[fEma,fEma50,fVwap,fRsi,fMacd,fSt,fFlow,fMacro];
+      const bullVotes=votes.filter(v=>v===1).length, bearVotes=votes.filter(v=>v===-1).length;
+
+      const trend=clamp(((e9[e9.length-1]-e21[e21.length-1])/last)*24000+((last-vw[vw.length-1])/last)*13000+(fSt*14),-100,100);
+      const mom=clamp((r-50)*2.0 + (macdHist/(atr||1))*85,-100,100);
+      const mtf=(fEma*35)+(fEma50*35);
+      const flow=clamp((st.flow-1)*180,-100,100);
       const w=wallet.weights;
-      const micro=clamp(trend*0.42+mom*0.28+mtf*0.18+flow*0.12,-100,100);
-      const net=clamp(trend*w.trend+mom*w.momentum+mtf*w.mtf+flow*w.flow+macro*w.macro,-100,100);
-      const rawConf=Math.round(clamp(50+Math.abs(net)*0.48,50,96));
-      const rawSig=net>=16?'CE':net<=-16?'PE':'WAIT';
+      const micro=clamp(trend*0.38+mom*0.28+mtf*0.20+flow*0.14,-100,100);
+      let net=clamp(trend*w.trend+mom*w.momentum+mtf*w.mtf+flow*w.flow+macro*w.macro,-100,100);
+
+      // ADX Regime Gate & Exhaustion Filter (dampens false signals in chop!)
+      const isChop = adx < 18;
+      const isSqueeze = bbW < 0.7;
+      const isExhausted = (net > 0 && r > 76) || (net < 0 && r < 24);
+      const regime = isSqueeze ? 'SQUEEZE' : isChop ? 'CHOPPY' : isExhausted ? 'EXHAUSTED' : adx >= 28 ? 'TRENDING' : 'NORMAL';
+      if (isChop) net *= 0.65;
+      if (isExhausted) net *= 0.72;
+
+      const agreeCount = net >= 0 ? bullVotes : bearVotes;
+      const rawConf=Math.round(clamp(48 + Math.abs(net)*0.42 + (agreeCount>=6?7:agreeCount<=3?-6:0), 50, 95));
+      const rawSig = (net >= 16 && agreeCount >= 5) ? 'CE' : (net <= -16 && agreeCount >= 5) ? 'PE' : 'WAIT';
 
       const info=marketInfo(a.cat);
       const active=info.open||prefs.replay;
@@ -731,17 +888,27 @@
           if(st.pendingStreak>=3||st.stableSince===0){st.stableSig=rawSig;st.stableConf=rawConf;st.stableSince=now;st.pendingStreak=0;}
         }
       }
+
+      const sig=active?st.stableSig:'CLOSED';
+      const conf=active?st.stableConf:0;
+      const conflict=(micro>18&&macro<-18)||(micro<-18&&macro>18);
+      const grade = sig==='CLOSED'?'—':sig==='WAIT'?'WAIT':(conf>=78&&agreeCount>=6&&!conflict&&!isChop)?'A+':(conf>=70&&agreeCount>=5&&!conflict)?'A':conf>=60?'B':'C';
+      const sizeRec = (sig==='WAIT'||sig==='CLOSED'||isChop)?'Skip':grade==='A+'?'Full 1.0x':(grade==='A'&&!conflict)?'0.75x':'Half 0.5x';
+      const modelNote = conflict ? 'Micro & Macro disagree — reduce size.'
+        : isChop ? `Choppy market (ADX ${adx}) — high theta decay risk.`
+        : isExhausted ? `RSI ${Math.round(r)} stretched — wait for pullback.`
+        : isSqueeze ? 'Bollinger squeeze active — watch for breakout.'
+        : `${agreeCount}/8 indicators aligned (${stDir} Supertrend).`;
+
       const atm=Math.round(last/a.step)*a.step;
       const prem=Math.round(Math.max(a.step*0.35,atr*2.5+last*0.002));
       const res=Math.max(...cs.slice(-30).map(c=>c.h)), sup=Math.min(...cs.slice(-30).map(c=>c.l));
       const exp=Math.max(atr*1.8,last*0.003);
-      const bp=Math.round(clamp(50+net*0.32,16,78)), sp=Math.round(clamp(50-net*0.32,16,78));
+      const bp=Math.round(clamp(50+net*0.34,15,80)), sp=Math.round(clamp(50-net*0.34,15,80));
       const mp=Math.max(10,100-Math.max(bp,sp)-Math.round(Math.min(bp,sp)*0.5)), tot=bp+mp+sp;
-      const sig=active?st.stableSig:'CLOSED';
       return {
-        info, active, last, e9, e21, vw, r, atr,
-        adx:Math.round(clamp(16+Math.abs(trend)*0.42,12,62)),
-        trend, mom, mtf, flow, micro, macro, net, sig, conf:active?st.stableConf:0, rem, atm, prem, res, sup, scoped,
+        info, active, last, e9, e21, vw, r, atr, adx, stDir, regime, grade, sizeRec, agreeCount, modelNote,
+        trend, mom, mtf, flow, micro, macro, net, sig, conf, rem, atm, prem, res, sup, scoped,
         expPct:((exp/last)*100).toFixed(2),
         sl:sig==='PE'?last+atr*1.6:last-atr*1.6, tp:sig==='PE'?last-atr*3.1:last+atr*3.1,
         scenarios:[
@@ -821,25 +988,31 @@
         document.getElementById('pos-meta').textContent=`Entry ${openPos.cur}${fmt(openPos.entry,sel)}`;
         const pp=document.getElementById('pos-pnl'); pp.textContent=`${openPos.u>=0?'+':''}${inr(openPos.u)}`; pp.className=`row-right mono ${openPos.u>=0?'up':'down'}`;
       }
+      document.getElementById('m-grade').textContent=r.grade;
+      document.getElementById('m-grade').className=`kv-val ${r.grade==='A+'||r.grade==='A'?'up':r.grade==='WAIT'?'warn':''}`;
+      document.getElementById('m-agree').textContent=`${r.agreeCount}/8`;
+      document.getElementById('m-regime').textContent=r.regime;
+      document.getElementById('m-size').textContent=r.sizeRec;
       document.getElementById('m-micro').textContent=(r.micro>=0?'+':'')+Math.round(r.micro);
       document.getElementById('m-micro').className=`kv-val ${r.micro>12?'up':r.micro<-12?'down':''}`;
       document.getElementById('m-macro').textContent=(r.macro>=0?'+':'')+Math.round(r.macro);
       document.getElementById('m-macro').className=`kv-val ${r.macro>12?'up':r.macro<-12?'down':''}`;
-      document.getElementById('m-rsi').textContent=r.r.toFixed(0);
+      document.getElementById('m-rsi').textContent=`${r.r.toFixed(0)} · ${r.stDir==='BULL'?'▲':'▼'}`;
       document.getElementById('m-adx').textContent=r.adx;
+      document.getElementById('m-note').textContent=r.modelNote;
       document.getElementById('opt-line').textContent=r.active?`ATM ${r.atm} ~${sel.cur}${r.prem}`:'No live strike';
       document.getElementById('exp-line').textContent=`±${r.expPct}%`;
       document.getElementById('scen-list').innerHTML=r.scenarios.map(s=>`<div class="sc-row"><div class="sc-top"><span>${s.name}</span><span class="mono" style="color:${s.col}">${s.p}% ${sel.cur}${fmt(s.t,sel)}</span></div><div class="sc-bar"><div class="sc-fill" style="width:${s.p}%;background:${s.col}"></div></div><div style="font-size:11px;color:var(--dim)">${s.trig}</div></div>`).join('');
       document.getElementById('mood-line').textContent=r.macro>15?'Bullish':r.macro<-15?'Bearish':'Neutral';
       document.getElementById('news-list').innerHTML=r.scoped.slice(0,4).map(n=>`<div class="row-item"><div><div style="font-size:13px;">${esc(n.text)}</div><div class="row-sub mono">${n.country} · ${n.time}</div></div><span class="tag ${n.score>0.15?'tag-g':n.score<-0.15?'tag-r':''}">${n.score>0.15?'BULL':n.score<-0.15?'BEAR':'INFO'}</span></div>`).join('');
-      document.getElementById('scan-rows').innerHTML=ASSETS.map(a=>{const res=analyze(a,false),col=res.sig==='CE'?'up':res.sig==='PE'?'down':res.sig==='CLOSED'?'warn':'';return `<div class="row-item" style="cursor:pointer;" onclick="pick('${a.id}');go('desk')"><div><div class="row-title">${a.name}</div><div class="row-sub">${res.info.reason}</div></div><div class="row-right mono"><div style="font-weight:600;">${a.cur}${fmt(res.last,a)}</div><div class="${col}" style="font-size:11.5px;font-weight:600;">${res.sig==='CLOSED'?'Closed':res.sig==='WAIT'?'Hold':`${res.sig} ${res.conf}%`}</div></div></div>`;}).join('');
+      document.getElementById('scan-rows').innerHTML=ASSETS.map(a=>{const res=analyze(a,false),col=res.sig==='CE'?'up':res.sig==='PE'?'down':res.sig==='CLOSED'?'warn':'';return `<div class="row-item" style="cursor:pointer;" onclick="pick('${a.id}');go('desk')"><div><div class="row-title">${a.name}</div><div class="row-sub">${res.info.reason} · ${res.grade}</div></div><div class="row-right mono"><div style="font-weight:600;">${a.cur}${fmt(res.last,a)}</div><div class="${col}" style="font-size:11.5px;font-weight:600;">${res.sig==='CLOSED'?'Closed':res.sig==='WAIT'?'Hold':`${res.sig} ${res.conf}%`}</div></div></div>`;}).join('');
       document.getElementById('l-gen').textContent=`Gen #${wallet.gen}`;
       document.getElementById('l-note').textContent=wallet.note;
       document.getElementById('l-weights').innerHTML=Object.keys(wallet.weights).map(k=>`<div><div class="kv-lbl" style="text-transform:uppercase;">${k}</div><div class="kv-val">${Math.round(wallet.weights[k]*100)}%</div></div>`).join('');
       if(tab==='desk')drawChart(sel,r);
     }
 
-    // ---------- Stocks Search + Sector Filter ----------
+    // ---------- Stocks Search + Sector Filter + Watchlist ----------
     window.setStockTab = sk => {
       document.getElementById('sk-explore').classList.toggle('hide', sk!=='explore');
       document.getElementById('sk-portfolio').classList.toggle('hide', sk!=='portfolio');
@@ -848,17 +1021,23 @@
     };
     window.setSector = s => { activeSector=s; renderStocks(); };
     window.renderStocks = () => {
-      document.getElementById('sector-bar').innerHTML = SECTORS.map(s=>`<button class="cat-chip ${s===activeSector?'active':''}" onclick="setSector('${s}')">${s}</button>`).join('');
+      document.getElementById('sector-bar').innerHTML = SECTORS.map(s=>`<button class="cat-chip ${s===activeSector?'active':''}" onclick="setSector('${s}')">${s==='Watchlist'?`★ Saved (${watchlist.length})`:s}</button>`).join('');
       const q = (document.getElementById('stock-search').value||'').trim().toLowerCase();
       const list = ALL_STOCKS.filter(st => {
-        const okSec = activeSector==='All' || st.sec===activeSector;
+        const okSec = activeSector==='All' || (activeSector==='Watchlist' ? watchlist.includes(st.sym) : st.sec===activeSector);
         const okQ = !q || st.sym.toLowerCase().includes(q) || st.name.toLowerCase().includes(q) || st.sec.toLowerCase().includes(q);
         return okSec && okQ;
       });
-      document.getElementById('stock-rows').innerHTML = list.length ? list.map(st=>`<div class="row-item" style="cursor:pointer;" onclick="document.getElementById('stock-search').value='${st.sym}';askStockAI('${st.name} (${st.ex})')">
+      document.getElementById('stock-rows').innerHTML = list.length ? list.map(st=>{
+        const starred = watchlist.includes(st.sym);
+        return `<div class="row-item" style="cursor:pointer;" onclick="document.getElementById('stock-search').value='${st.sym}';askStockAI('${st.name} (${st.ex})')">
         <div><div class="row-title">${st.name}</div><div class="row-sub mono">${st.sym} · ${st.ex} · ${st.sec} · FV ${st.fv}</div></div>
-        <div class="row-right"><span class="tag">${st.cap}</span><div style="font-size:11px;color:var(--green);margin-top:4px;">Analyze →</div></div>
-      </div>`).join('') : `<div class="row-sub" style="padding:18px 0;">Not in quick list — tap <strong>Ask AI</strong> above to analyze "${esc(q)}" with Gemini!</div>`;
+        <div class="row-right" style="display:flex;align-items:center;gap:10px;">
+          <button onclick="toggleWatch('${st.sym}', event)" style="background:none;border:none;font-size:17px;cursor:pointer;color:${starred?'var(--amber)':'var(--dim)'};padding:2px;" title="Save to Watchlist">${starred?'★':'☆'}</button>
+          <div><span class="tag">${st.cap}</span><div style="font-size:11px;color:var(--green);margin-top:3px;">AI →</div></div>
+        </div>
+      </div>`;
+      }).join('') : `<div class="row-sub" style="padding:18px 0;">${activeSector==='Watchlist'?'No starred stocks yet — tap ☆ on any stock to save it.':'Not in quick list — tap <strong>Ask AI</strong> above to analyze "'+esc(q)+'" with Gemini!'}</div>`;
     };
 
     async function callGemini(prompt, outEl) {
