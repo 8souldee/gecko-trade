@@ -146,8 +146,16 @@
       box-shadow: 0 0 14px rgba(20, 184, 166, 0.24);
       flex-shrink: 0; background: #05080d;
     }
-    .hdr-title { font-size: 16px; font-weight: 700; letter-spacing: -0.35px; line-height: 1.15; }
-    .hdr-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-top: 1px; }
+    .hdr-title { font-size: 16px; font-weight: 700; letter-spacing: -0.35px; line-height: 1.15; white-space: nowrap; }
+    .hdr-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 155px; }
+    .tf-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; -webkit-overflow-scrolling: touch; }
+    .tf-bar::-webkit-scrollbar { display: none; }
+    .tf-btn {
+      background: var(--surface-2); border: 1px solid var(--line-soft); color: var(--muted);
+      padding: 4px 8px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all .15s;
+    }
+    .tf-btn.active { border-color: var(--accent-bd); color: var(--accent); background: var(--accent-bg); }
     .live-dot {
       width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--green);
       display: inline-block; box-shadow: 0 0 8px var(--green);
@@ -453,15 +461,12 @@
           <div class="hero-right">
             <div id="sig-badge" class="badge b-amber">WAIT</div>
             <div id="sig-sub" class="mono" style="font-size:11px;color:var(--muted);margin-top:5px;">—</div>
+            <div id="feed-tag" class="mono" style="font-size:10px;color:var(--dim);margin-top:2px;">LAST CLOSE</div>
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0 6px;gap:8px;flex-wrap:wrap;">
-          <div class="pill-row">
-            <button class="pill-btn active" id="hz-swing" onclick="setHorizon('swing')">1D Swing</button>
-            <button class="pill-btn" id="hz-intra" onclick="setHorizon('intra')">15m Live</button>
-          </div>
-          <span id="feed-tag" class="mono" style="font-size:10.5px;color:var(--muted);">LAST CLOSE · 24 DEC</span>
+        <div style="padding:2px 0 6px;">
+          <div id="desk-tf-bar" class="tf-bar" style="justify-content:space-between;"></div>
         </div>
 
         <canvas id="chart" class="chart"></canvas>
@@ -772,9 +777,10 @@
       <div id="dt-overview">
         <div class="sec" style="margin-top:8px;padding:12px 14px;">
           <div class="sec-hd" style="margin-bottom:6px;">
-            <span class="sec-title-sm">Price Chart (6M Daily)</span>
+            <span class="sec-title-sm" id="d-ov-chart-lbl">Price Chart (6M)</span>
             <span id="d-ov-chart-tag" class="badge b-muted">—</span>
           </div>
+          <div id="d-tf-bar" class="tf-bar" style="margin-bottom:4px;"></div>
           <canvas id="d-ov-chart" class="chart" style="height:195px;margin-top:2px;"></canvas>
         </div>
 
@@ -1115,9 +1121,38 @@
     let portfolio = load('gt_portfolio', []); // [{ sym, qty, avg, ltp? }]
     let watchlist = load('gt_watchlist', ['SYMBIOTEC','INDOMIM','TCS','RELIANCE','HDFCBANK']);
     let aiCache = load('gt_ai_fund_cache', {}); // caches Gemini fundamentals per symbol
-    let openPos = null;
+    let openPos = load('gt_open_pos', null);
     let selDesk = DESK_ASSETS[0];
-    let horizon = 'swing'; // 'swing' (1D) or 'intra' (15m)
+    let deskTf = '15m';   // '5m','15m','1H','2H','1M','6M','1Y','ALL'
+    let detailTf = '6M';
+    let horizon = 'intra';
+    const TF_CFG = [
+      { id:'5m',  lbl:'5m',  iv:'5m',  rg:'1d',  agg:1, keep:50, desc:'5m Live' },
+      { id:'15m', lbl:'15m', iv:'15m', rg:'5d',  agg:1, keep:52, desc:'15m Live' },
+      { id:'1H',  lbl:'1H',  iv:'60m', rg:'1mo', agg:1, keep:52, desc:'1H Chart' },
+      { id:'2H',  lbl:'2H',  iv:'60m', rg:'2mo', agg:2, keep:52, desc:'2H Chart' },
+      { id:'1M',  lbl:'1M',  iv:'1d',  rg:'1mo', agg:1, keep:35, desc:'1M Daily' },
+      { id:'6M',  lbl:'6M',  iv:'1d',  rg:'6mo', agg:1, keep:60, desc:'6M Daily' },
+      { id:'1Y',  lbl:'1Y',  iv:'1d',  rg:'1y',  agg:1, keep:70, desc:'1Y Daily' },
+      { id:'ALL', lbl:'ALL', iv:'1mo', rg:'max', agg:1, keep:80, desc:'All-Time' },
+    ];
+    function getTf(id) { return TF_CFG.find(x => x.id === id) || TF_CFG[1]; }
+    function aggregateCandles(cs, size) {
+      if (!size || size <= 1) return cs;
+      const out = [];
+      for (let i = 0; i < cs.length; i += size) {
+        const g = cs.slice(i, i + size);
+        if (!g.length) continue;
+        out.push({
+          t: g[0].t, o: g[0].o,
+          h: Math.max(...g.map(x => x.h)),
+          l: Math.min(...g.map(x => x.l)),
+          c: g.at(-1).c,
+          v: g.reduce((s, x) => s + (x.v || 0), 0)
+        });
+      }
+      return out;
+    }
     let curTab = 'desk';
     let stockFilter = 'All';
     let ipoStage = 'UPCOMING';
@@ -1194,19 +1229,39 @@
       };
     }
 
-    async function refreshDeskAsset(a) {
+    function updateOpenPosLive(assetId, livePrice) {
+      if (!openPos || openPos.id !== assetId || !(livePrice > 0)) return;
+      const dir = openPos.side === 'CE' ? 1 : -1;
+      const spotPct = (livePrice - openPos.entry) / Math.max(1e-6, openPos.entry);
+      // Simulated ₹25,000 option-style 5x delta notional so ticks respond live in real ₹
+      openPos.ltp = livePrice;
+      openPos.pct = dir * spotPct * 100;
+      openPos.u = Math.round(dir * spotPct * 25000 * 5);
+      save('gt_open_pos', openPos);
+      // Auto Target / SL protection
+      if (openPos.tgt && ((dir === 1 && livePrice >= openPos.tgt) || (dir === -1 && livePrice <= openPos.tgt))) {
+        exitPaper('Target Hit');
+      } else if (openPos.sl && ((dir === 1 && livePrice <= openPos.sl) || (dir === -1 && livePrice >= openPos.sl))) {
+        exitPaper('SL Hit');
+      }
+    }
+
+    async function refreshDeskAsset(a, useTf) {
+      if (!a) return;
       try {
-        const iv = horizon === 'swing' ? '1d' : '15m';
-        const rg = horizon === 'swing' ? '3mo' : '5d';
-        const d = await fetchYahoo(a.yahoo, iv, rg);
+        const tf = getTf(useTf || deskTf);
+        const d = await fetchYahoo(a.yahoo, tf.iv, tf.rg);
         if (d.price > 0) {
+          const agg = aggregateCandles(d.candles, tf.agg);
+          const nowStr = new Date().toTimeString().slice(0, 8);
           deskData[a.id] = {
-            candles: d.candles.length >= 10 ? d.candles.slice(-45) : deskData[a.id].candles,
+            candles: agg.length >= 6 ? agg.slice(-tf.keep) : deskData[a.id].candles,
             last: d.price, prev: d.prev || d.price, chgPct: d.chgPct || (((d.price-(d.prev||d.price))/(d.prev||1))*100),
             hi: d.hi || d.price, lo: d.lo || d.price, l52: d.l52 || a.l52, h52: d.h52 || a.h52,
-            src: marketInfo(a.cat).open ? 'LIVE YAHOO' : 'REAL CLOSE'
+            src: marketInfo(a.cat).open ? `LIVE ${nowStr}` : 'REAL CLOSE'
           };
-          renderDesk();
+          updateOpenPosLive(a.id, d.price);
+          if (curTab === 'desk') renderDesk();
         }
       } catch {
         // Keep verified Dec 24-25 reference data cleanly!
@@ -1260,13 +1315,19 @@
     }
 
     // ================== DESK RENDER ==================
-    window.setHorizon = h => {
-      horizon = h;
-      document.getElementById('hz-swing').classList.toggle('active', h === 'swing');
-      document.getElementById('hz-intra').classList.toggle('active', h === 'intra');
-      refreshDeskAsset(selDesk);
+    function renderTfBar(elId, activeId, fnName) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerHTML = TF_CFG.map(t => `<button class="tf-btn ${t.id===activeId?'active':''}" onclick="${fnName}('${t.id}')">${t.lbl}</button>`).join('');
+    }
+    window.setDeskTf = tf => {
+      deskTf = tf;
+      horizon = ['5m','15m','1H','2H'].includes(tf) ? 'intra' : 'swing';
+      renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
+      refreshDeskAsset(selDesk, tf);
       renderDesk();
     };
+    window.setHorizon = h => setDeskTf(h === 'swing' ? '6M' : '15m');
     window.pickDesk = id => {
       selDesk = ALL_DESK.find(a => a.id === id) || DESK_ASSETS[0];
       refreshDeskAsset(selDesk);
@@ -1333,7 +1394,7 @@
       const dd = deskData[selDesk.id];
       const mi = marketInfo(selDesk.cat);
       document.getElementById('hdr-dot').className = `live-dot ${mi.open ? '' : 'off'}`;
-      document.getElementById('hdr-sub').textContent = mi.open ? `${dd.src} · ${mi.istStr}` : `${mi.reason}`;
+      document.getElementById('hdr-sub').textContent = mi.open ? `LIVE · ${mi.istStr}` : `${mi.reason}`;
       document.getElementById('hdr-eq').textContent = inr(wallet.cash + (openPos ? openPos.u : 0));
 
       document.getElementById('sym-tabs').innerHTML = DESK_ASSETS.map(a => `<button class="utab ${a.id===selDesk.id?'active':''}" onclick="pickDesk('${a.id}')">${a.short}</button>`).join('') +
@@ -1353,7 +1414,8 @@
       const sb = document.getElementById('sig-badge');
       sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.chop ? 'CHOP' : adjConf+'%'}`;
       sb.className = `badge ${an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
-      document.getElementById('sig-sub').textContent = horizon==='swing' ? '1D Swing' : '15m Live';
+      renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
+      document.getElementById('sig-sub').textContent = getTf(deskTf).desc;
 
       document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}`;
       document.getElementById('hl-line').textContent = `L ${fmtNum(dd.lo,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
@@ -1419,8 +1481,12 @@
 
       document.getElementById('pos-sec').classList.toggle('hide', !openPos);
       if (openPos) {
-        document.getElementById('pos-name').textContent = `${openPos.name} ${openPos.strike}`;
-        document.getElementById('pos-meta').textContent = `Entry ${fmtNum(openPos.entry,selDesk.cur,selDesk.dec)}`;
+        const pc = openPos.cur || selDesk.cur;
+        const pd = openPos.dec ?? selDesk.dec;
+        const ltp = openPos.ltp ?? deskData[openPos.id]?.last ?? openPos.entry;
+        const sp = ((ltp - openPos.entry) / Math.max(1e-6, openPos.entry)) * 100 * (openPos.side==='CE'?1:-1);
+        document.getElementById('pos-name').textContent = `${openPos.name} · ${openPos.strike}`;
+        document.getElementById('pos-meta').textContent = `Entry ${fmtNum(openPos.entry,pc,pd)} · Now ${fmtNum(ltp,pc,pd)} (${sp>=0?'+':''}${sp.toFixed(2)}% · 5x sim)`;
         const pp = document.getElementById('pos-pnl');
         pp.textContent = `${openPos.u>=0?'+':''}${inr(openPos.u)}`;
         pp.className = `row-r mono ${openPos.u>=0?'up':'down'}`;
@@ -1564,10 +1630,23 @@
     window.paperTrade = side => {
       const dd = deskData[selDesk.id];
       const an = analyzeCandles(dd.candles, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
-      openPos = { id:selDesk.id, name:selDesk.name, side, strike:`${an.atm} ${side}`, entry:dd.last, u:0 };
+      const sl = side === 'CE' ? dd.last - an.atr * 1.1 : dd.last + an.atr * 1.1;
+      const tgt = side === 'CE' ? dd.last + an.atr * 1.6 : dd.last - an.atr * 1.6;
+      openPos = { id:selDesk.id, name:selDesk.name, side, strike:`${an.atm} ${side}`, entry:dd.last, ltp:dd.last, cur:selDesk.cur, dec:selDesk.dec, sl, tgt, u:0 };
+      save('gt_open_pos', openPos);
       toast(`Paper ${openPos.strike} opened`); renderDesk();
     };
-    window.exitPaper = () => { if (!openPos) return; wallet.cash += openPos.u; if (openPos.u>=0) wallet.wins++; else wallet.losses++; save('gt_wallet',wallet); openPos=null; toast('Position closed'); renderDesk(); };
+    window.exitPaper = (reason='Manual') => {
+      if (!openPos) return;
+      const pnl = openPos.u || 0;
+      wallet.cash += pnl;
+      if (pnl >= 0) wallet.wins++; else wallet.losses++;
+      save('gt_wallet', wallet);
+      openPos = null;
+      save('gt_open_pos', null);
+      toast(`${reason}: ${pnl>=0?'+':''}${inr(pnl)}`);
+      renderDesk();
+    };
 
     // ================== 5,900+ NSE + BSE + LIVE NEW LISTINGS ==================
     const STOCK_FILTERS = ['All','Watchlist','NSE','BSE','2026 IPOs','ETFs','US'];
@@ -1720,14 +1799,18 @@
       setDetailTab('overview');
       paintDetail(sym, meta, vf, cached);
 
+      renderTfBar('d-tf-bar', detailTf, 'setDetailTf');
+      const dLbl = document.getElementById('d-ov-chart-lbl');
+      if (dLbl) dLbl.textContent = `Price Chart (${detailTf})`;
       // Fetch REAL live Yahoo Finance price (.NS for NSE, .BO for BSE with automatic cross-fallback!)
       try {
+        const tf = getTf(detailTf);
         const candidates = isUS ? [sym] : (isBSE ? [`${sym}.BO`, `${sym}.NS`] : [`${sym}.NS`, `${sym}.BO`]);
         let d = null;
         for (const ySym of candidates) {
           try {
-            const res = await fetchYahoo(ySym, '1d', '6mo');
-            if (res && res.price > 0) { d = res; break; }
+            const res = await fetchYahoo(ySym, tf.iv, tf.rg);
+            if (res && res.price > 0) { res.candles = aggregateCandles(res.candles, tf.agg).slice(-tf.keep); d = res; break; }
           } catch {}
         }
         if (!d) throw new Error('No Yahoo data');
@@ -1753,6 +1836,28 @@
     };
     window.closeDetail = () => { document.getElementById('detail-sheet').classList.add('hide'); detailSym = null; };
     window.toggleDetailStar = () => { if (detailSym) toggleWatch(detailSym); };
+    window.setDetailTf = async tfId => {
+      detailTf = tfId;
+      renderTfBar('d-tf-bar', detailTf, 'setDetailTf');
+      const lbl = document.getElementById('d-ov-chart-lbl');
+      if (lbl) lbl.textContent = `Price Chart (${tfId})`;
+      if (!detailSym) return;
+      const meta = STOCK_MAP[detailSym] || [detailSym, detailSym, '—', '—', '—', 'EQ'];
+      const isUS = meta[5] === 'US', isBSE = meta[5] === 'BSE';
+      const tf = getTf(tfId);
+      const candidates = isUS ? [detailSym] : (isBSE ? [`${detailSym}.BO`, `${detailSym}.NS`] : [`${detailSym}.NS`, `${detailSym}.BO`]);
+      for (const ySym of candidates) {
+        try {
+          const res = await fetchYahoo(ySym, tf.iv, tf.rg);
+          if (res && res.price > 0) {
+            detailCandles = aggregateCandles(res.candles, tf.agg).slice(-tf.keep);
+            paintDetail(detailSym, meta, VERIFIED_FUND[detailSym] || {}, aiCache[detailSym] || {});
+            return;
+          }
+        } catch {}
+      }
+      toast('Could not load ' + tfId + ' candles');
+    };
     window.setDetailTab = dt => {
       detailTab = dt;
       ['overview','financials','technicals','verdict'].forEach(k => document.getElementById('dt-'+k).classList.toggle('hide', k!==dt));
@@ -2332,7 +2437,7 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); toast('Keys saved privately'); };
     window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); toast('Keys cleared'); };
     window.savePrefs = () => { prefs={auto:document.getElementById('sw-auto').checked,replay:document.getElementById('sw-replay').checked,lockSec:Number(document.getElementById('sel-lock').value)||180}; save('gt_prefs',prefs); toast('Saved'); renderDesk(); };
-    window.resetAll = () => { wallet={cash:100000,wins:0,losses:0}; aiCache={}; openPos=null; save('gt_wallet',wallet); save('gt_ai_fund_cache',aiCache); toast('Reset done'); renderDesk(); };
+    window.resetAll = () => { wallet={cash:100000,wins:0,losses:0}; aiCache={}; openPos=null; save('gt_open_pos',null); save('gt_wallet',wallet); save('gt_ai_fund_cache',aiCache); toast('Reset done'); renderDesk(); };
 
     window.go = t => {
       curTab = t;
@@ -2445,14 +2550,18 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     setTimeout(() => refreshLiveNews(false), 300);
     setTimeout(() => { if (curTab === 'desk') refreshAllGlobalIndices(); }, 600);
     setTimeout(() => syncNseListings(true), 4000);
-    // Crisp non-blocking live polling: 5s Crypto, 10s open equity/indices, 3m News
+    // Live engine polling: 3s Crypto, 6s open equity, ALWAYS track openPos live!
     let pollTick = 0;
     setInterval(() => {
       pollTick++;
+      if (openPos && openPos.id !== selDesk.id) {
+        const pa = ALL_DESK.find(x => x.id === openPos.id);
+        if (pa && (pa.cat === 'CRYPTO' || marketInfo(pa.cat).open)) refreshDeskAsset(pa, '5m');
+      }
       if (curTab !== 'desk') return;
       if (selDesk.cat === 'CRYPTO') refreshDeskAsset(selDesk);
       else if (marketInfo(selDesk.cat).open && pollTick % 2 === 0) refreshDeskAsset(selDesk);
-    }, 5000);
+    }, 3000);
     setInterval(() => refreshLiveNews(false), 180000);
     window.addEventListener('resize', () => {
       if (curTab==='desk') renderDesk();
