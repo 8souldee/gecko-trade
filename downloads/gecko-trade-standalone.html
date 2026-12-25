@@ -123,8 +123,21 @@
       font-size: 14px; line-height: 1.44;
       overscroll-behavior-y: none;
     }
-    .num { font-variant-numeric: tabular-nums; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .num { font-family: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .mono { font-family: "Roboto", "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+    @keyframes gtFadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    main > section:not(.hide) { animation: gtFadeUp 0.22s ease-out; }
+    .splash-ov {
+      position: fixed; inset: 0; z-index: 200; background: #000000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .splash-ov.done { opacity: 0; visibility: hidden; pointer-events: none; }
+    .splash-ov img { width: 88px; height: 88px; border-radius: 22px; box-shadow: 0 0 36px rgba(20, 184, 166, 0.28); }
+    .splash-word { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; color: #fff; }
+    .splash-bar { width: 110px; height: 2.5px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+    .splash-bar > i { display: block; height: 100%; width: 55%; border-radius: 99px; background: #14b8a6; animation: gtSlide 0.8s ease-in-out infinite alternate; }
+    @keyframes gtSlide { from { transform: translateX(-20%); } to { transform: translateX(105%); } }
     .up { color: var(--green); }
     .down { color: var(--red); }
     .warn { color: var(--amber); }
@@ -183,7 +196,7 @@
 
     /* Holiday Banner */
     .hol-bar {
-      margin: 6px 0 8px; padding: 9px 13px; border-radius: 12px;
+      margin: 6px 0 8px; padding: 8px 12px; border-radius: 11px; white-space: nowrap;
       background: var(--amber-bg); border: 1px solid rgba(251, 191, 36, 0.25);
       font-size: 12px; font-weight: 500; color: var(--amber);
       display: flex; justify-content: space-between; gap: 8px; align-items: center;
@@ -420,6 +433,11 @@
   </style>
 </head>
 <body>
+  <div id="boot-splash" class="splash-ov">
+    <img src="data:image/jpeg;base64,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" alt="Gecko Trade" />
+    <div class="splash-word">Gecko Trade</div>
+    <div class="splash-bar"><i></i></div>
+  </div>
 
   <!-- Clean Slim Header -->
   <header class="hdr">
@@ -456,7 +474,7 @@
           <div>
             <div class="hero-name" id="sym-full">NIFTY 50</div>
             <div class="hero-price num" id="sym-price">25,280.40</div>
-            <div class="hero-chg num" id="sym-chg">-0.96%</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;"><span class="hero-chg num" id="sym-chg" style="margin:0;">-0.96%</span><span id="sym-chg-24h" class="badge b-muted" style="font-size:10px;padding:2px 6px;font-weight:600;">24h —</span></div>
           </div>
           <div class="hero-right">
             <div id="sig-badge" class="badge b-amber">WAIT</div>
@@ -1166,6 +1184,7 @@
     ALL_DESK.forEach(a => {
       deskData[a.id] = {
         candles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6), a.chg),
+        sigCandles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6), a.chg),
         last: a.base, prev: a.base / (1 + a.chg/100), chgPct: a.chg,
         hi: a.hi, lo: a.lo, l52: a.l52, h52: a.h52, src: a.cat==='CRYPTO'?'25 DEC REF':'24 DEC CLOSE'
       };
@@ -1246,20 +1265,45 @@
       }
     }
 
+    async function refreshSignalFeed(a) {
+      if (!a) return;
+      try {
+        const d = await fetchYahoo(a.yahoo, '15m', '5d');
+        if (d.candles && d.candles.length >= 15) {
+          deskData[a.id].sigCandles = d.candles.slice(-52);
+          deskData[a.id].sigReady = true;
+          if (curTab === 'desk' && selDesk.id === a.id) renderDesk();
+        }
+      } catch {}
+    }
+
     async function refreshDeskAsset(a, useTf) {
       if (!a) return;
       try {
-        const tf = getTf(useTf || deskTf);
+        const tfId = useTf || deskTf;
+        const tf = getTf(tfId);
         const d = await fetchYahoo(a.yahoo, tf.iv, tf.rg);
         if (d.price > 0) {
           const agg = aggregateCandles(d.candles, tf.agg);
           const nowStr = new Date().toTimeString().slice(0, 8);
+          const prevEntry = deskData[a.id] || {};
+          const dayChg = (d.chgPct != null && d.chgPct !== 0) ? d.chgPct : (((d.price - (d.prev || d.price)) / (d.prev || 1)) * 100);
+          const keepCs = agg.length >= 6 ? agg.slice(-tf.keep) : prevEntry.candles;
+          // Compute honest chart-period % change directly from visible candles!
+          const firstOpen = keepCs?.[0]?.o || d.prev || d.price;
+          const periodChg = ((d.price - firstOpen) / Math.max(1e-6, firstOpen)) * 100;
           deskData[a.id] = {
-            candles: agg.length >= 6 ? agg.slice(-tf.keep) : deskData[a.id].candles,
-            last: d.price, prev: d.prev || d.price, chgPct: d.chgPct || (((d.price-(d.prev||d.price))/(d.prev||1))*100),
+            candles: keepCs,
+            sigCandles: (tfId === '15m' && agg.length >= 15) ? agg.slice(-52) : (prevEntry.sigCandles || keepCs),
+            sigReady: (tfId === '15m' && agg.length >= 15) ? true : !!prevEntry.sigReady,
+            tfId,
+            last: d.price, prev: d.prev || d.price,
+            chgPct: dayChg,
+            periodChg,
             hi: d.hi || d.price, lo: d.lo || d.price, l52: d.l52 || a.l52, h52: d.h52 || a.h52,
             src: marketInfo(a.cat).open ? `LIVE ${nowStr}` : 'REAL CLOSE'
           };
+          if (!deskData[a.id].sigReady) refreshSignalFeed(a);
           updateOpenPosLive(a.id, d.price);
           if (curTab === 'desk') renderDesk();
         }
@@ -1387,7 +1431,7 @@
       const hb = document.getElementById('hol-bar');
       if (ind.hol || !ind.open) {
         hb.classList.remove('hide');
-        document.getElementById('hol-text').textContent = ind.hol ? `${ind.hol} — NSE/BSE & US closed · Crypto live` : `NSE ${ind.reason} · Crypto live`;
+        document.getElementById('hol-text').textContent = ind.hol ? `${ind.hol} · NSE/US Closed · Crypto Live` : `NSE Closed · Crypto Live`;
         document.getElementById('hol-clock').textContent = ind.istStr;
       } else hb.classList.add('hide');
 
@@ -1402,12 +1446,24 @@
       renderGlobalIndices();
       document.getElementById('sym-full').textContent = `${selDesk.name} · ${mi.reason}`;
       document.getElementById('sym-price').textContent = fmtNum(dd.last, selDesk.cur, selDesk.dec);
+      const firstO = dd.candles?.[0]?.o || dd.prev || dd.last;
+      const tfChg = (dd.candles && dd.candles.length >= 2) ? (((dd.last - firstO) / Math.max(1e-6, firstO)) * 100) : dd.chgPct;
+      const showChg = (deskTf === '5m' || deskTf === '15m') ? dd.chgPct : tfChg;
+      const showLbl = (deskTf === '5m' || deskTf === '15m') ? '24h' : deskTf;
       const ce = document.getElementById('sym-chg');
-      ce.textContent = `${dd.chgPct>=0?'+':''}${dd.chgPct.toFixed(2)}%`;
-      ce.className = `hero-chg num ${dd.chgPct>=0?'up':'down'}`;
+      ce.textContent = `${showChg>=0?'+':''}${showChg.toFixed(2)}% · ${showLbl}`;
+      ce.className = `hero-chg num ${showChg>=0?'up':'down'}`;
+      const c24 = document.getElementById('sym-chg-24h');
+      if (c24) {
+        c24.textContent = `Today ${dd.chgPct>=0?'+':''}${dd.chgPct.toFixed(2)}%`;
+        c24.className = `badge ${dd.chgPct>=0?'b-green':'b-red'}`;
+        c24.style.display = (deskTf === '5m' || deskTf === '15m') ? 'none' : 'inline-flex';
+      }
       document.getElementById('feed-tag').textContent = dd.src;
 
-      const an = analyzeCandles(dd.candles, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
+      // LOCK signal engine to consistent 15m sigCandles so zooming chart NEVER randomly flips CE/PE!
+      const sigSource = (dd.sigCandles && dd.sigCandles.length >= 12) ? dd.sigCandles : dd.candles;
+      const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
       // Blend live micro/macro news reaction gently into confidence (+/- 6 max)
       const nAdj = Math.round(clamp(newsMoodScore / 18, -6, 6));
       const adjConf = clamp(an.conf + (an.sig === 'CE' ? nAdj : an.sig === 'PE' ? -nAdj : 0), 40, 90);
@@ -1415,7 +1471,7 @@
       sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.chop ? 'CHOP' : adjConf+'%'}`;
       sb.className = `badge ${an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
       renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
-      document.getElementById('sig-sub').textContent = getTf(deskTf).desc;
+      document.getElementById('sig-sub').textContent = '15m Signal · ' + getTf(deskTf).lbl + ' Chart';
 
       document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}`;
       document.getElementById('hl-line').textContent = `L ${fmtNum(dd.lo,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
@@ -1614,16 +1670,31 @@
       const dn = css.getPropertyValue('--red').trim() || '#ff5c72';
       const blu = css.getPropertyValue('--blue').trim() || '#38bdf8';
       const amb = css.getPropertyValue('--amber').trim() || '#fbbf24';
-      const pL=2, pR=62, pT=10, pB=10, pw=W-pL-pR, ph=H-pT-pB;
-      let mn=Math.min(...cs.map(c=>c.l)), mx=Math.max(...cs.map(c=>c.h)), pad=(mx-mn)*0.12||1; mn-=pad; mx+=pad;
+      const loc = cur === '₹' ? 'en-IN' : 'en-US';
+      const fmtAx = v => v >= 1000 ? Math.round(v).toLocaleString(loc) : v.toLocaleString(loc, { maximumFractionDigits: dec > 0 ? 1 : 0 });
+      const pL=2, pR=66, pT=12, pB=12, pw=W-pL-pR, ph=H-pT-pB;
+      const rawMin=Math.min(...cs.map(c=>c.l)), rawMax=Math.max(...cs.map(c=>c.h));
+      const pad=(rawMax-rawMin)*0.12||1;
+      let mn=rawMin-pad, mx=rawMax+pad;
+      if (rawMin >= 0 && mn < 0) mn = 0; // NEVER show negative BTC/stock prices!
       const xO=i=>pL+(i+0.5)*(pw/cs.length), yO=p=>pT+((mx-p)/(mx-mn))*ph;
-      ctx.font='10.5px ui-monospace,monospace';
-      for (let g=0;g<=3;g++){const y=pT+(g/3)*ph,p=mx-(g/3)*(mx-mn);ctx.strokeStyle=grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke();ctx.fillStyle=dim;ctx.fillText(Math.round(p).toLocaleString(),W-pR+6,y+3);}
-      const bw=Math.max(2,(pw/cs.length)*0.6);
+      ctx.font='600 10px Roboto, Inter, sans-serif';
+      for (let g=0;g<=3;g++){const y=pT+(g/3)*ph,p=mx-(g/3)*(mx-mn);ctx.strokeStyle=grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke();ctx.fillStyle=dim;ctx.fillText(fmtAx(p),W-pR+6,y+3);}
+      const bw=Math.max(2,(pw/cs.length)*0.62);
       cs.forEach((c,i)=>{const x=xO(i),col=c.c>=c.o?up:dn;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,yO(c.h));ctx.lineTo(x,yO(c.l));ctx.stroke();ctx.fillRect(x-bw/2,yO(Math.max(c.o,c.c)),bw,Math.max(1.5,yO(Math.min(c.o,c.c))-yO(Math.max(c.o,c.c))));});
       const e9=ema(cs.map(c=>c.c),9), e21=ema(cs.map(c=>c.c),21);
       const ln=(arr,col)=>{ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(xO(i),yO(v)):ctx.moveTo(xO(i),yO(v)));ctx.stroke();};
       ln(e9,blu); ln(e21,amb);
+      // Dashed live price line + right-axis pill (TradingView / Groww style!)
+      const lastC = cs.at(-1).c, ly = yO(lastC), lCol = lastC >= cs[0].o ? up : dn;
+      ctx.save(); ctx.setLineDash([3,3]); ctx.strokeStyle=lCol; ctx.globalAlpha=0.75;
+      ctx.beginPath(); ctx.moveTo(pL,ly); ctx.lineTo(W-pR,ly); ctx.stroke(); ctx.restore();
+      const pillY = clamp(ly - 8, 2, H - 18);
+      ctx.fillStyle = lCol; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(W-pR+2, pillY, pR-4, 16, 4); else ctx.rect(W-pR+2, pillY, pR-4, 16);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font='700 9.5px Roboto, Inter, sans-serif';
+      ctx.fillText(fmtAx(lastC), W-pR+6, pillY+11);
     }
 
     // Paper Trade
@@ -2546,6 +2617,7 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     renderStockList();
     renderPortfolio();
     renderDesk();
+    setTimeout(() => document.getElementById('boot-splash')?.classList.add('done'), 260);
     refreshDeskAsset(selDesk);
     setTimeout(() => refreshLiveNews(false), 300);
     setTimeout(() => { if (curTab === 'desk') refreshAllGlobalIndices(); }, 600);
