@@ -430,6 +430,56 @@
       opacity: 0; pointer-events: none; transition: opacity .2s;
     }
     .toast.show { opacity: 1; }
+
+    /* v9.0 Slide-Up Order Sheet & Smooth Components */
+    .sheet-bg {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      display: flex; align-items: flex-end; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity .2s ease;
+    }
+    .sheet-bg.open { opacity: 1; pointer-events: auto; }
+    .sheet-box {
+      width: 100%; max-width: 520px; background: #070b0d;
+      border-top: 1px solid var(--accent-bd); border-radius: 20px 20px 0 0;
+      padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+      box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.8);
+      transform: translateY(28px); transition: transform .22s cubic-bezier(.22,.8,.36,1);
+    }
+    [data-theme="light"] .sheet-box { background: #ffffff; }
+    [data-theme="slate"] .sheet-box { background: #111a2c; }
+    .sheet-bg.open .sheet-box { transform: translateY(0); }
+    .sheet-grab { width: 38px; height: 4px; border-radius: 99px; background: var(--line); margin: 0 auto 12px; }
+    .side-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .side-btn {
+      padding: 10px 8px; border-radius: 10px; font-weight: 700; font-size: 13px;
+      border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); cursor: pointer;
+    }
+    .side-btn.active-buy { background: var(--green); color: #fff; border-color: var(--green); }
+    .side-btn.active-sell { background: var(--red-btn, var(--red)); color: #fff; border-color: var(--red); }
+    .preset-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .preset-btn {
+      padding: 7px 4px; border-radius: 8px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .preset-btn.active { border-color: var(--accent-bd); color: var(--accent); background: var(--accent-bg); }
+    .pos-card {
+      background: var(--surface-2); border: 1px solid var(--line-soft);
+      border-radius: 12px; padding: 11px 12px; margin-bottom: 8px;
+    }
+    .pos-card:last-child { margin-bottom: 0; }
+    .pos-bar { position: relative; height: 4px; background: rgba(255,255,255,.08); border-radius: 99px; margin: 8px 0 6px; overflow: hidden; }
+    .pos-bar-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 99px; }
+    .ohlc-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      font-size: 10.5px; color: var(--muted); min-height: 16px; margin: 2px 0 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sub-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); padding: 4px; border-radius: 12px; margin: 12px 0; }
+    .sub-seg button { background: none; border: none; color: var(--muted); padding: 8px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+    .sub-seg button.active { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-bd); }
+    .del-btn { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); width: 28px; height: 28px; border-radius: 8px; font-size: 15px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+    .hdr-nav-row { display: flex; align-items: center; gap: 8px; }
   </style>
 </head>
 <body>
@@ -487,6 +537,7 @@
           <div id="desk-tf-bar" class="tf-bar" style="justify-content:space-between;"></div>
         </div>
 
+        <div id="chart-ohlc" class="ohlc-bar num">Drag chart to inspect OHLC</div>
         <canvas id="chart" class="chart"></canvas>
         <div class="chart-foot mono" style="border-bottom:none;padding:6px 0 10px;">
           <span id="sr-line">S —  ·  R —</span>
@@ -494,24 +545,24 @@
         </div>
 
         <div class="btn-row">
-          <button id="btn-ce" class="btn btn-buy" onclick="paperTrade('CE')">Buy CE (Paper)</button>
-          <button id="btn-pe" class="btn btn-sell" onclick="paperTrade('PE')">Buy PE (Paper)</button>
+          <button id="btn-ce" class="btn btn-buy" onclick="openOrderSheet('DESK','CE')">Buy CE (Paper)</button>
+          <button id="btn-pe" class="btn btn-sell" onclick="openOrderSheet('DESK','PE')">Buy PE (Paper)</button>
         </div>
-        <div id="closed-note" class="hide" style="font-size:11.5px;color:var(--muted);margin-top:8px;text-align:center;">
-          Market closed — showing real 24 Dec close &amp; next-day plan.
+        <div id="closed-note" class="hide" style="font-size:11px;color:var(--amber);margin-top:8px;text-align:center;">
+          Market closed — paper orders use practice fill at last close.
         </div>
       </div>
 
-      <!-- Open Position -->
+      <!-- Live Open Paper Positions (Multi-Position!) -->
       <div id="pos-sec" class="sec hide">
         <div class="sec-hd">
-          <span class="sec-title-sm">Open Paper Position</span>
-          <button class="btn btn-sec" style="padding:4px 12px;font-size:12px;" onclick="exitPaper('Manual')">Exit</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="sec-title">Open Paper Trades</span>
+            <span id="pos-count-badge" class="badge b-blue">0</span>
+          </div>
+          <button class="pill-btn" style="color:var(--red);border-color:var(--red-bd);" onclick="closeAllPositions()">Close All</button>
         </div>
-        <div class="row-item" style="border:none;padding:0;">
-          <div><div class="row-t" id="pos-name">—</div><div class="row-s mono" id="pos-meta">—</div></div>
-          <div class="row-r mono" style="font-size:16px;font-weight:700;" id="pos-pnl">₹0</div>
-        </div>
+        <div id="pos-list"></div>
       </div>
 
       <!-- Crisp Live Action Plan (Edge-by-Edge) -->
@@ -554,11 +605,12 @@
 
       <!-- Global Indices (India, US, Europe, Asia) -->
       <div class="sec">
-        <div class="sec-hd">
+        <div class="sec-hd" style="margin-bottom:6px;">
           <span class="sec-title">Global Indices</span>
           <button class="pill-btn" onclick="refreshAllGlobalIndices()">Refresh ↻</button>
         </div>
-        <div id="global-indices-grid" class="g2" style="gap:8px 14px;"></div>
+        <div id="gi-chips" class="chip-bar" style="padding:0 0 8px;"></div>
+        <div id="global-indices-grid" class="g2" style="gap:8px;"></div>
       </div>
     </section>
 
@@ -579,53 +631,104 @@
       <div id="stock-list"></div>
     </section>
 
-    <!-- ============ TAB 3: PORTFOLIO (EXCEL .XLSX + CSV) ============ -->
+    <!-- ============ TAB 3: PAPER TRADES & REAL HOLDINGS (.XLSX) ============ -->
     <section id="v-portfolio" class="hide">
-      <div style="padding-top:14px;">
+      <div style="padding-top:10px;">
         <div style="font-size:19px;font-weight:700;">Portfolio</div>
-        <div style="font-size:12px;color:var(--muted);">Import Groww / Zerodha / Angel Excel (<code>.xlsx</code>) or <code>.csv</code> — 100% private on your phone.</div>
+        <div style="font-size:12px;color:var(--muted);">Live paper trading account &amp; private Groww/Zerodha holdings.</div>
       </div>
 
-      <div class="panel" style="margin-top:12px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;">
-          <div>
-            <div style="font-size:12px;color:var(--muted);">Current Value</div>
-            <div id="pf-current" class="mono" style="font-size:26px;font-weight:700;">₹0</div>
+      <div class="sub-seg">
+        <button id="pf-tab-paper" class="active" onclick="setPfSub('paper')">Paper Trades</button>
+        <button id="pf-tab-hold" onclick="setPfSub('holdings')">Holdings (.xlsx)</button>
+      </div>
+
+      <!-- SUB-TAB A: FULL PAPER TRADING ACCOUNT & JOURNAL -->
+      <div id="pf-sub-paper">
+        <div class="sec" style="margin-top:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;">
+            <div>
+              <div class="kv-l">Total Paper Equity</div>
+              <div id="pt-equity" class="num" style="font-size:28px;font-weight:800;letter-spacing:-0.6px;">₹1,00,000</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="kv-l">Open MTM</div>
+              <div id="pt-mtm" class="num" style="font-size:16px;font-weight:700;">₹0</div>
+            </div>
           </div>
-          <div style="text-align:right;">
-            <div style="font-size:11.5px;color:var(--muted);">Overall P&amp;L</div>
-            <div id="pf-pnl" class="mono" style="font-size:15px;font-weight:700;">₹0</div>
+          <div class="g4" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft);">
+            <div><div class="kv-l">Cash</div><div class="kv-v" id="pt-cash" style="font-size:13px;">₹1L</div></div>
+            <div><div class="kv-l">Margin</div><div class="kv-v" id="pt-margin" style="font-size:13px;">₹0</div></div>
+            <div><div class="kv-l">Realized</div><div class="kv-v" id="pt-realized" style="font-size:13px;">₹0</div></div>
+            <div><div class="kv-l">Win %</div><div class="kv-v" id="pt-winrate" style="font-size:13px;">—</div></div>
           </div>
         </div>
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft);" class="mono">
-          <span id="pf-invested">Invested ₹0</span>
-          <span id="pf-count">0 holdings</span>
+
+        <div class="sec">
+          <div class="sec-hd">
+            <span class="sec-title">Open Positions</span>
+            <button id="pt-closeall-btn" class="pill-btn hide" style="color:var(--red);border-color:var(--red-bd);" onclick="closeAllPositions()">Close All</button>
+          </div>
+          <div id="pt-open-list"></div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-hd">
+            <span class="sec-title">Trade History</span>
+            <span id="pt-hist-count" class="badge b-muted">0</span>
+          </div>
+          <div id="pt-hist-list"></div>
         </div>
       </div>
 
-      <div class="btn-row" style="margin-bottom:10px;">
-        <label class="btn btn-buy" style="text-align:center;cursor:pointer;">
-          Import Excel / CSV
-          <input type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none;" onchange="handlePortfolioFile(event)" />
-        </label>
-        <button class="btn btn-sec" onclick="syncPortfolioPrices()">Refresh Prices</button>
-      </div>
-      <div id="import-status" class="hide" style="font-size:12px;color:var(--green);margin-bottom:8px;"></div>
-
-      <div class="sec" style="padding:10px 0;">
-        <div class="sec-hd" style="margin-bottom:8px;">
-          <span class="sec-title-sm">Add Holding Manually</span>
-          <button style="background:none;border:none;color:var(--red);font-size:12px;font-weight:600;cursor:pointer;" onclick="clearPortfolio()">Clear All</button>
+      <!-- SUB-TAB B: REAL IMPORTED HOLDINGS (.XLSX / .CSV) -->
+      <div id="pf-sub-holdings" class="hide">
+        <div class="sec" style="margin-top:4px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+            <div>
+              <div class="kv-l">Current Value</div>
+              <div id="pf-current" class="num" style="font-size:26px;font-weight:800;">₹0</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="kv-l">Overall P&amp;L</div>
+              <div id="pf-pnl" class="num" style="font-size:15px;font-weight:700;">₹0</div>
+            </div>
+          </div>
+          <div class="num" style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft);">
+            <span id="pf-invested">Invested ₹0</span>
+            <span id="pf-count">0 holdings</span>
+          </div>
         </div>
-        <div style="display:grid;grid-template-columns:1.3fr 0.7fr 0.9fr auto;gap:6px;">
-          <input id="pf-sym" class="input" placeholder="SYMBIOTEC" />
-          <input id="pf-qty" class="input mono" type="number" placeholder="Qty" />
-          <input id="pf-avg" class="input mono" type="number" placeholder="Avg ₹" />
-          <button class="btn btn-sec" style="padding:0 12px;" onclick="addManualHolding()">Add</button>
+
+        <div class="btn-row" style="margin:10px 0;">
+          <label class="btn btn-buy" style="text-align:center;cursor:pointer;">
+            Import Excel / CSV
+            <input type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none;" onchange="handlePortfolioFile(event)" />
+          </label>
+          <button class="btn btn-sec" onclick="syncPortfolioPrices()">Refresh Prices</button>
+        </div>
+        <div id="import-status" class="hide" style="font-size:12px;color:var(--accent);margin-bottom:8px;"></div>
+
+        <div class="sec">
+          <div class="sec-hd" style="margin-bottom:10px;">
+            <span class="sec-title-sm">Add Holding Manually</span>
+            <button style="background:none;border:none;color:var(--red);font-size:12px;font-weight:600;cursor:pointer;" onclick="clearPortfolio()">Clear All</button>
+          </div>
+          <div class="flex-row" style="margin-bottom:8px;">
+            <input id="pf-sym" class="input" placeholder="Symbol (e.g. TCS, RELIANCE)" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
+            <input id="pf-qty" class="input num" type="number" min="0.01" step="any" placeholder="Qty" />
+            <input id="pf-avg" class="input num" type="number" min="0.01" step="any" placeholder="Avg ₹" />
+            <button class="btn btn-buy" style="padding:0 16px;" onclick="addManualHolding()">Add</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-hd"><span class="sec-title">Your Holdings</span></div>
+          <div id="pf-rows"></div>
         </div>
       </div>
-
-      <div id="pf-rows"></div>
     </section>
 
     <!-- ============ TAB 4: MAINBOARD IPO (LIVE RSS + AI SYNC + NSE MASTER CHECK) ============ -->
@@ -689,7 +792,7 @@
       </div>
 
       <div class="sec">
-        <div class="sec-hd"><span class="sec-title-sm">API Keys (Stored Only On This Device)</span></div>
+        <div class="sec-hd"><span class="sec-title-sm">API Keys (Device Only)</span><span id="k-status-badge" class="badge b-muted">CHECKING</span></div>
         <div class="field">
           <label for="k-gemini">Gemini API Key (Free — Google AI Studio)</label>
           <div class="flex-row">
@@ -799,6 +902,7 @@
             <span id="d-ov-chart-tag" class="badge b-muted">—</span>
           </div>
           <div id="d-tf-bar" class="tf-bar" style="margin-bottom:4px;"></div>
+          <div id="d-ov-ohlc" class="ohlc-bar num">Drag chart to inspect OHLC</div>
           <canvas id="d-ov-chart" class="chart" style="height:195px;margin-top:2px;"></canvas>
         </div>
 
@@ -877,8 +981,75 @@
     </div>
 
     <div class="detail-buybar">
-      <button class="btn btn-sell" onclick="quickPortfolioLog('SELL')">Sell (Paper)</button>
-      <button class="btn btn-buy" onclick="quickPortfolioLog('BUY')">Buy (Paper)</button>
+      <button class="btn btn-sell" onclick="openOrderSheet('STOCK','PE')">Sell / Short</button>
+      <button class="btn btn-buy" onclick="openOrderSheet('STOCK','CE')">Buy (Paper)</button>
+    </div>
+  </div>
+
+  <!-- ============ SLIDE-UP PAPER ORDER SHEET (DESK F&O / CRYPTO + STOCKS!) ============ -->
+  <div id="order-sheet" class="sheet-bg" onclick="if(event.target===this)closeOrderSheet()">
+    <div class="sheet-box">
+      <div class="sheet-grab"></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;">
+        <div>
+          <div id="ord-title" style="font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:290px;">NIFTY 50</div>
+          <div id="ord-sub" class="num" style="font-size:12px;color:var(--muted);">Spot ₹25,280.40</div>
+        </div>
+        <button class="icon-btn" onclick="closeOrderSheet()" aria-label="Close">✕</button>
+      </div>
+      <div id="ord-closed-banner" class="hide" style="padding:7px 10px;border-radius:9px;background:var(--amber-bg);color:var(--amber);font-size:11.5px;margin-bottom:10px;">
+        Market closed — fills as a <strong>Practice Paper Trade</strong> at last real close.
+      </div>
+      <div class="side-seg">
+        <button id="ord-side-buy" class="side-btn active-buy" onclick="setOrdSide('CE')">Buy CE / Long</button>
+        <button id="ord-side-sell" class="side-btn" onclick="setOrdSide('PE')">Buy PE / Short</button>
+      </div>
+
+      <div id="ord-strike-wrap" style="margin-bottom:10px;">
+        <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:5px;">Strike Selection</div>
+        <div class="preset-row" style="grid-template-columns:repeat(3,1fr);margin:0;">
+          <button class="preset-btn" id="ord-k-itm" onclick="setOrdStrike('ITM')">ITM</button>
+          <button class="preset-btn active" id="ord-k-atm" onclick="setOrdStrike('ATM')">ATM</button>
+          <button class="preset-btn" id="ord-k-otm" onclick="setOrdStrike('OTM')">OTM</button>
+        </div>
+      </div>
+
+      <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:5px;" id="ord-size-lbl">Capital / Margin</div>
+      <div class="preset-row" id="ord-presets"></div>
+
+      <div class="g2" style="gap:8px;margin-bottom:10px;">
+        <div class="field" style="margin:0;">
+          <label for="ord-sl">Stop Loss</label>
+          <input id="ord-sl" class="input num" type="number" step="any" oninput="updateOrderPreview()" />
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="ord-tgt">Target</label>
+          <input id="ord-tgt" class="input num" type="number" step="any" oninput="updateOrderPreview()" />
+        </div>
+      </div>
+
+      <div class="panel" style="margin:0 0 12px;padding:10px 12px;">
+        <div class="g3" style="gap:8px;">
+          <div><div class="kv-l">Margin</div><div id="ord-pv-margin" class="kv-v" style="font-size:13px;">—</div></div>
+          <div><div class="kv-l">Cash Left</div><div id="ord-pv-cash" class="kv-v" style="font-size:13px;">—</div></div>
+          <div><div class="kv-l">Risk : Rew</div><div id="ord-pv-rr" class="kv-v" style="font-size:13px;">—</div></div>
+        </div>
+      </div>
+
+      <button id="ord-submit-btn" class="btn btn-buy" style="width:100%;font-size:14.5px;padding:13px;" onclick="submitPaperOrder()">Confirm Paper Trade</button>
+    </div>
+  </div>
+
+  <!-- ============ IN-APP RESET CONFIRM MODAL ============ -->
+  <div id="reset-sheet" class="sheet-bg" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="sheet-box" style="max-width:420px;">
+      <div class="sheet-grab"></div>
+      <div style="font-size:17px;font-weight:700;margin-bottom:6px;">Reset Paper Account?</div>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:14px;">Resets cash back to <strong>₹1,00,000</strong> and clears all open positions &amp; trade history. Your API keys and imported Groww Excel holdings stay safe.</div>
+      <div class="btn-row">
+        <button class="btn btn-sec" onclick="document.getElementById('reset-sheet').classList.remove('open')">Cancel</button>
+        <button class="btn btn-sell" onclick="confirmResetPaper()">Reset Account</button>
+      </div>
     </div>
   </div>
 
@@ -1139,7 +1310,24 @@
     let portfolio = load('gt_portfolio', []); // [{ sym, qty, avg, ltp? }]
     let watchlist = load('gt_watchlist', ['SYMBIOTEC','INDOMIM','TCS','RELIANCE','HDFCBANK']);
     let aiCache = load('gt_ai_fund_cache', {}); // caches Gemini fundamentals per symbol
-    let openPos = load('gt_open_pos', null);
+    // Multi-position Paper Trading Engine (migrates legacy single openPos cleanly)
+    let positions = load('gt_positions', []);
+    let legacyPos = load('gt_open_pos', null);
+    if (legacyPos && !positions.length) {
+      positions.push({
+        uid: 'leg_' + Date.now(), mode:'DESK', id: legacyPos.id, sym: legacyPos.id,
+        name: legacyPos.name, side: legacyPos.side, strike: legacyPos.strike,
+        entry: legacyPos.entry, ltp: legacyPos.ltp || legacyPos.entry,
+        cur: legacyPos.cur || '₹', dec: legacyPos.dec ?? 2,
+        margin: 25000, lev: 5, qty: 1, sl: legacyPos.sl || 0, tgt: legacyPos.tgt || 0,
+        u: legacyPos.u || 0, pct: 0, openedAt: Date.now()
+      });
+      save('gt_positions', positions); save('gt_open_pos', null);
+    }
+    let tradeHistory = load('gt_trade_history', []);
+    let pfSub = 'paper'; // 'paper' | 'holdings'
+    let giRegion = 'All';
+    const candleCache = {}; // key -> { candles, last, prev, chgPct, hi, lo, l52, h52, ts }
     let selDesk = DESK_ASSETS[0];
     let deskTf = '15m';   // '5m','15m','1H','2H','1M','6M','1Y','ALL'
     let detailTf = '6M';
@@ -1248,20 +1436,43 @@
       };
     }
 
-    function updateOpenPosLive(assetId, livePrice) {
-      if (!openPos || openPos.id !== assetId || !(livePrice > 0)) return;
-      const dir = openPos.side === 'CE' ? 1 : -1;
-      const spotPct = (livePrice - openPos.entry) / Math.max(1e-6, openPos.entry);
-      // Simulated ₹25,000 option-style 5x delta notional so ticks respond live in real ₹
-      openPos.ltp = livePrice;
-      openPos.pct = dir * spotPct * 100;
-      openPos.u = Math.round(dir * spotPct * 25000 * 5);
-      save('gt_open_pos', openPos);
-      // Auto Target / SL protection
-      if (openPos.tgt && ((dir === 1 && livePrice >= openPos.tgt) || (dir === -1 && livePrice <= openPos.tgt))) {
-        exitPaper('Target Hit');
-      } else if (openPos.sl && ((dir === 1 && livePrice <= openPos.sl) || (dir === -1 && livePrice >= openPos.sl))) {
-        exitPaper('SL Hit');
+    function calcPosPnl(pos, livePrice) {
+      const dir = pos.side === 'CE' ? 1 : -1;
+      if (pos.mode === 'STOCK') {
+        const diff = (livePrice - pos.entry) * dir;
+        const u = Math.round(diff * (pos.qty || 1));
+        const pct = (diff / Math.max(1e-6, pos.entry)) * 100;
+        return { u, pct };
+      }
+      const spotPct = ((livePrice - pos.entry) / Math.max(1e-6, pos.entry)) * dir;
+      const lev = pos.lev || 5;
+      return { u: Math.round(spotPct * (pos.margin || 25000) * lev), pct: spotPct * 100 * lev };
+    }
+    function totalUsedMargin() { return positions.reduce((s, p) => s + (p.margin || 0), 0); }
+    function totalOpenMtm() { return positions.reduce((s, p) => s + (p.u || 0), 0); }
+    function totalRealizedPnl() { return tradeHistory.reduce((s, t) => s + (t.pnl || 0), 0); }
+
+    function updatePositionsLive(assetId, livePrice) {
+      if (!(livePrice > 0) || !positions.length) return;
+      let dirty = false;
+      const toClose = [];
+      for (const p of positions) {
+        if (p.id !== assetId && p.sym !== assetId) continue;
+        p.ltp = livePrice;
+        const r = calcPosPnl(p, livePrice);
+        p.u = r.u; p.pct = r.pct;
+        dirty = true;
+        const dir = p.side === 'CE' ? 1 : -1;
+        if (p.tgt && ((dir === 1 && livePrice >= p.tgt) || (dir === -1 && livePrice <= p.tgt))) {
+          toClose.push([p.uid, 'Target Hit']);
+        } else if (p.sl && ((dir === 1 && livePrice <= p.sl) || (dir === -1 && livePrice >= p.sl))) {
+          toClose.push([p.uid, 'SL Hit']);
+        }
+      }
+      if (dirty) {
+        save('gt_positions', positions);
+        toClose.forEach(([uid, reason]) => exitPositionById(uid, reason));
+        if (curTab === 'portfolio') renderPortfolio();
       }
     }
 
@@ -1292,6 +1503,7 @@
           // Compute honest chart-period % change directly from visible candles!
           const firstOpen = keepCs?.[0]?.o || d.prev || d.price;
           const periodChg = ((d.price - firstOpen) / Math.max(1e-6, firstOpen)) * 100;
+          candleCache[a.id + ':' + tfId] = keepCs;
           deskData[a.id] = {
             candles: keepCs,
             sigCandles: (tfId === '15m' && agg.length >= 15) ? agg.slice(-52) : (prevEntry.sigCandles || keepCs),
@@ -1304,7 +1516,7 @@
             src: marketInfo(a.cat).open ? `LIVE ${nowStr}` : 'REAL CLOSE'
           };
           if (!deskData[a.id].sigReady) refreshSignalFeed(a);
-          updateOpenPosLive(a.id, d.price);
+          updatePositionsLive(a.id, d.price);
           if (curTab === 'desk') renderDesk();
         }
       } catch {
@@ -1367,6 +1579,8 @@
     window.setDeskTf = tf => {
       deskTf = tf;
       horizon = ['5m','15m','1H','2H'].includes(tf) ? 'intra' : 'swing';
+      const ck = candleCache[selDesk.id + ':' + tf];
+      if (ck && ck.length >= 4) deskData[selDesk.id].candles = ck;
       renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
       refreshDeskAsset(selDesk, tf);
       renderDesk();
@@ -1379,17 +1593,31 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    window.setGiRegion = r => { giRegion = r; renderGlobalIndices(); };
     function renderGlobalIndices() {
+      const chips = document.getElementById('gi-chips');
+      if (chips) {
+        chips.innerHTML = ['All','India','US','Europe','Asia'].map(r => `<button class="chip ${r===giRegion?'active':''}" onclick="setGiRegion('${r}')">${r}</button>`).join('');
+      }
       const box = document.getElementById('global-indices-grid');
       if (!box) return;
-      box.innerHTML = GLOBAL_INDEX_IDS.map(id => {
+      const filt = GLOBAL_INDEX_IDS.filter(id => {
+        if (giRegion === 'All') return true;
+        const a = ALL_DESK.find(x => x.id === id); if (!a) return false;
+        if (giRegion === 'India') return a.cat === 'INDIA';
+        if (giRegion === 'US') return a.cat === 'US';
+        if (giRegion === 'Europe') return a.cat === 'EU';
+        if (giRegion === 'Asia') return a.cat === 'ASIA';
+        return true;
+      });
+      box.innerHTML = filt.map(id => {
         const a = ALL_DESK.find(x => x.id === id);
         if (!a) return '';
         const d = deskData[id];
         const up = d.chgPct >= 0;
         const active = selDesk.id === id;
         const val = fmtNum(d.last, a.cur, a.dec);
-        return `<div onclick="pickDesk('${a.id}')" style="cursor:pointer;padding:10px 11px;border-radius:10px;background:${active?'var(--green-bg)':'var(--surface-2)'};border:1px solid ${active?'var(--green-bd)':'var(--line-soft)'};">
+        return `<div onclick="pickDesk('${a.id}')" style="cursor:pointer;padding:10px 11px;border-radius:10px;background:${active?'var(--accent-bg)':'var(--surface-2)'};border:1px solid ${active?'var(--accent-bd)':'var(--line-soft)'};">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
             <span style="font-size:12.5px;font-weight:700;color:var(--text);">${esc(a.name)}</span>
             <span style="font-size:10px;color:var(--dim);text-transform:uppercase;">${esc(a.region||a.cat)}</span>
@@ -1411,7 +1639,8 @@
         try {
           const d = await fetchYahoo(a.yahoo, '1d', '1mo');
           if (d.price > 0) {
-            deskData[a.id] = {
+            candleCache[a.id + ':' + tfId] = keepCs;
+          deskData[a.id] = {
               candles: d.candles.length >= 10 ? d.candles.slice(-45) : deskData[a.id].candles,
               last: d.price, prev: d.prev || d.price,
               chgPct: d.chgPct || (((d.price-(d.prev||d.price))/(d.prev||1))*100),
@@ -1439,7 +1668,7 @@
       const mi = marketInfo(selDesk.cat);
       document.getElementById('hdr-dot').className = `live-dot ${mi.open ? '' : 'off'}`;
       document.getElementById('hdr-sub').textContent = mi.open ? `LIVE · ${mi.istStr}` : `${mi.reason}`;
-      document.getElementById('hdr-eq').textContent = inr(wallet.cash + (openPos ? openPos.u : 0));
+      document.getElementById('hdr-eq').textContent = inr(wallet.cash + totalUsedMargin() + totalOpenMtm());
 
       document.getElementById('sym-tabs').innerHTML = DESK_ASSETS.map(a => `<button class="utab ${a.id===selDesk.id?'active':''}" onclick="pickDesk('${a.id}')">${a.short}</button>`).join('') +
         (!DESK_ASSETS.some(a => a.id === selDesk.id) ? `<button class="utab active" onclick="pickDesk('${selDesk.id}')">${esc(selDesk.short)}</button>` : '');
@@ -1475,9 +1704,9 @@
 
       document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}`;
       document.getElementById('hl-line').textContent = `L ${fmtNum(dd.lo,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
-      document.getElementById('closed-note').classList.toggle('hide', mi.open || prefs.replay);
-      document.getElementById('btn-ce').disabled = !(mi.open || prefs.replay);
-      document.getElementById('btn-pe').disabled = !(mi.open || prefs.replay);
+      document.getElementById('closed-note').classList.toggle('hide', mi.open);
+      document.getElementById('btn-ce').disabled = false;
+      document.getElementById('btn-pe').disabled = false;
 
       // Crisp Edge-by-Edge Action Levels (no clutter!)
       const gb = document.getElementById('gap-badge');
@@ -1535,21 +1764,45 @@
         { n:'Bear Case', p:Math.round(sP/tot*100), t:dd.last-an.atr*1.2, c:'var(--red)', tr:`Below ${fmtNum(an.sup,selDesk.cur,0)}` },
       ].map(s => `<div class="sc-row"><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>${s.n}</span><span class="mono" style="color:${s.c};font-weight:600;">${s.p}% · ${fmtNum(s.t,selDesk.cur,0)}</span></div><div class="sc-bar"><div class="sc-fill" style="width:${s.p}%;background:${s.c};"></div></div></div>`).join('');
 
-      document.getElementById('pos-sec').classList.toggle('hide', !openPos);
-      if (openPos) {
-        const pc = openPos.cur || selDesk.cur;
-        const pd = openPos.dec ?? selDesk.dec;
-        const ltp = openPos.ltp ?? deskData[openPos.id]?.last ?? openPos.entry;
-        const sp = ((ltp - openPos.entry) / Math.max(1e-6, openPos.entry)) * 100 * (openPos.side==='CE'?1:-1);
-        document.getElementById('pos-name').textContent = `${openPos.name} · ${openPos.strike}`;
-        document.getElementById('pos-meta').textContent = `Entry ${fmtNum(openPos.entry,pc,pd)} · Now ${fmtNum(ltp,pc,pd)} (${sp>=0?'+':''}${sp.toFixed(2)}% · 5x sim)`;
-        const pp = document.getElementById('pos-pnl');
-        pp.textContent = `${openPos.u>=0?'+':''}${inr(openPos.u)}`;
-        pp.className = `row-r mono ${openPos.u>=0?'up':'down'}`;
-      }
+      const posSec = document.getElementById('pos-sec');
+      const posBadge = document.getElementById('pos-count-badge');
+      const posList = document.getElementById('pos-list');
+      if (posSec) posSec.classList.toggle('hide', !positions.length);
+      if (posBadge) posBadge.textContent = String(positions.length);
+      if (posList) posList.innerHTML = renderPosCardsHtml(positions);
 
       drawCandleChart('chart', dd.candles, selDesk.cur, selDesk.dec);
       renderNews();
+    }
+
+    function bindChartScrub(canvasId, readoutId) {
+      const cv = document.getElementById(canvasId);
+      if (!cv || cv.__scrubBound) return;
+      cv.__scrubBound = true;
+      const showAt = clientX => {
+        const m = chartMeta[canvasId]; if (!m || !m.cs?.length) return;
+        const r = cv.getBoundingClientRect();
+        const x = clientX - r.left;
+        const idx = clamp(Math.floor(((x - m.pL) / Math.max(1, m.pw)) * m.cs.length), 0, m.cs.length - 1);
+        const c = m.cs[idx];
+        const bar = document.getElementById(readoutId);
+        if (bar) {
+          const dt = c.t ? new Date(c.t).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+          const col = c.c >= c.o ? 'var(--green)' : 'var(--red)';
+          bar.innerHTML = `<span style="color:var(--accent);font-weight:700;">${dt||'Candle #'+(idx+1)}</span> <span>O ${fmtNum(c.o,m.cur,m.dec)}</span> <span>H ${fmtNum(c.h,m.cur,m.dec)}</span> <span>L ${fmtNum(c.l,m.cur,m.dec)}</span> <span style="color:${col};font-weight:700;">C ${fmtNum(c.c,m.cur,m.dec)}</span>`;
+        }
+        drawCandleChart(canvasId, m.cs, m.cur, m.dec, idx);
+      };
+      const clear = () => {
+        const m = chartMeta[canvasId]; if (!m) return;
+        const bar = document.getElementById(readoutId);
+        if (bar) bar.textContent = 'Drag chart to inspect OHLC';
+        drawCandleChart(canvasId, m.cs, m.cur, m.dec, -1);
+      };
+      cv.addEventListener('mousemove', e => showAt(e.clientX));
+      cv.addEventListener('mouseleave', clear);
+      cv.addEventListener('touchmove', e => { if (e.touches[0]) showAt(e.touches[0].clientX); }, { passive: true });
+      cv.addEventListener('touchend', clear);
     }
 
     // ================== LIVE MICRO & MACRO NEWS RSS ENGINE ==================
@@ -1654,7 +1907,8 @@
       }
     };
 
-    function drawCandleChart(canvasId, cs, cur, dec) {
+    const chartMeta = {}; // canvasId -> { cs, cur, dec, pL, pw }
+    function drawCandleChart(canvasId, cs, cur, dec, hiIdx=-1) {
       const cv = document.getElementById(canvasId); if (!cv || !cs || cs.length < 2) return;
       const rect = cv.getBoundingClientRect();
       const W = rect.width || (cv.parentElement ? cv.parentElement.clientWidth - 28 : 0) || Math.max(280, window.innerWidth - 60);
@@ -1685,6 +1939,12 @@
       const e9=ema(cs.map(c=>c.c),9), e21=ema(cs.map(c=>c.c),21);
       const ln=(arr,col)=>{ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(xO(i),yO(v)):ctx.moveTo(xO(i),yO(v)));ctx.stroke();};
       ln(e9,blu); ln(e21,amb);
+      chartMeta[canvasId] = { cs, cur, dec, pL, pw, W, H };
+      if (hiIdx >= 0 && hiIdx < cs.length) {
+        const hx = xO(hiIdx);
+        ctx.save(); ctx.setLineDash([2,2]); ctx.strokeStyle='rgba(20,184,166,0.7)';
+        ctx.beginPath(); ctx.moveTo(hx, pT); ctx.lineTo(hx, H-pB); ctx.stroke(); ctx.restore();
+      }
       // Dashed live price line + right-axis pill (TradingView / Groww style!)
       const lastC = cs.at(-1).c, ly = yO(lastC), lCol = lastC >= cs[0].o ? up : dn;
       ctx.save(); ctx.setLineDash([3,3]); ctx.strokeStyle=lCol; ctx.globalAlpha=0.75;
@@ -1697,27 +1957,236 @@
       ctx.fillText(fmtAx(lastC), W-pR+6, pillY+11);
     }
 
-    // Paper Trade
-    window.paperTrade = side => {
-      const dd = deskData[selDesk.id];
-      const an = analyzeCandles(dd.candles, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
-      const sl = side === 'CE' ? dd.last - an.atr * 1.1 : dd.last + an.atr * 1.1;
-      const tgt = side === 'CE' ? dd.last + an.atr * 1.6 : dd.last - an.atr * 1.6;
-      openPos = { id:selDesk.id, name:selDesk.name, side, strike:`${an.atm} ${side}`, entry:dd.last, ltp:dd.last, cur:selDesk.cur, dec:selDesk.dec, sl, tgt, u:0 };
-      save('gt_open_pos', openPos);
-      toast(`Paper ${openPos.strike} opened`); renderDesk();
+    // ================== FULL MULTI-POSITION PAPER TRADING ENGINE ==================
+    let ordCtx = null; // { mode:'DESK'|'STOCK', id, sym, name, price, cur, dec, step, atr, side, strikeKind:'ATM', capital:25000, qty:1 }
+
+    function fmtDuration(ms) {
+      const s = Math.max(1, Math.round(ms / 1000));
+      if (s < 60) return s + 's';
+      const m = Math.floor(s / 60);
+      if (m < 60) return m + 'm';
+      return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+    }
+
+    function renderPosCardsHtml(list) {
+      if (!list.length) return `<div class="muted-note" style="padding:10px 0;">No open paper positions. Tap <strong>Buy CE</strong> or <strong>Buy PE</strong> on Desk, or buy any stock.</div>`;
+      return list.map(p => {
+        const up = (p.u || 0) >= 0;
+        const ltp = p.ltp || p.entry;
+        const dir = p.side === 'CE' ? 1 : -1;
+        let pctBar = 50;
+        if (p.sl && p.tgt && p.tgt !== p.sl) {
+          pctBar = clamp(((ltp - p.sl) / (p.tgt - p.sl)) * 100, 4, 96);
+        }
+        const tagCls = p.side === 'CE' ? 'b-green' : 'b-red';
+        return `<div class="pos-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="badge ${tagCls}" style="font-size:9.5px;padding:1.5px 6px;">${p.mode==='STOCK'?(p.side==='CE'?'LONG':'SHORT'):p.side}</span>
+                <span style="font-size:13.5px;font-weight:700;">${esc(p.name)}</span>
+                <span class="num" style="font-size:11.5px;color:var(--muted);">${esc(p.strike||'')}</span>
+              </div>
+              <div class="num" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
+                Entry <strong>${fmtNum(p.entry,p.cur,p.dec)}</strong> → Now <strong>${fmtNum(ltp,p.cur,p.dec)}</strong><br/>Margin <strong>${inr(p.margin||0)}</strong> · ${p.mode==='STOCK'?'1x Equity':'5x Sim'}
+              </div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div class="num ${up?'up':'down'}" style="font-size:15.5px;font-weight:800;">${up?'+':''}${inr(p.u||0)}</div>
+              <div class="num ${up?'up':'down'}" style="font-size:11px;font-weight:700;">${up?'+':''}${(p.pct||0).toFixed(2)}%</div>
+            </div>
+          </div>
+          ${(p.sl && p.tgt) ? `<div class="pos-bar"><div class="pos-bar-fill" style="width:${pctBar}%;background:${up?'var(--green)':'var(--red)'};"></div></div>
+          <div class="num" style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-bottom:8px;">
+            <span>SL ${fmtNum(p.sl,p.cur,p.dec)}</span><span>TGT ${fmtNum(p.tgt,p.cur,p.dec)}</span>
+          </div>` : ''}
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button class="pill-btn" onclick="editPositionSl('${p.uid}')">Edit SL/TGT</button>
+            <button class="pill-btn" style="color:var(--red);border-color:var(--red-bd);" onclick="exitPositionById('${p.uid}','Manual')">Exit Trade</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function calcOrdStrikePrice(ctx) {
+      const atm = Math.round(ctx.price / ctx.step) * ctx.step;
+      if (ctx.strikeKind === 'ITM') return ctx.side === 'CE' ? atm - ctx.step : atm + ctx.step;
+      if (ctx.strikeKind === 'OTM') return ctx.side === 'CE' ? atm + ctx.step : atm - ctx.step;
+      return atm;
+    }
+
+    function defaultSlTgt(ctx) {
+      const atr = ctx.atr || ctx.price * 0.012;
+      const dir = ctx.side === 'CE' ? 1 : -1;
+      return {
+        sl: +(ctx.price - dir * atr * 1.1).toFixed(ctx.dec),
+        tgt: +(ctx.price + dir * atr * 1.8).toFixed(ctx.dec),
+      };
+    }
+
+    window.openOrderSheet = (mode, side) => {
+      if (mode === 'STOCK') {
+        if (!detailSym || !detailQuote?.price) { toast('Wait for stock price to load first'); return; }
+        const isUS = detailQuote.cur === '$';
+        const price = detailQuote.price;
+        const atr = detailCandles.length >= 10 ? analyzeCandles(detailCandles, price, 10, detailQuote.cur, 2).atr : price * 0.02;
+        ordCtx = {
+          mode:'STOCK', id:detailSym, sym:detailSym, name:(STOCK_MAP[detailSym]?.[1] || detailSym),
+          price, cur:detailQuote.cur, dec:2, step:1, atr, side, strikeKind:'ATM',
+          capital:0, qty:5, isOpen: marketInfo(isUS?'US':'INDIA').open
+        };
+      } else {
+        const dd = deskData[selDesk.id];
+        const sigSource = (dd.sigCandles && dd.sigCandles.length >= 12) ? dd.sigCandles : dd.candles;
+        const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
+        ordCtx = {
+          mode:'DESK', id:selDesk.id, sym:selDesk.id, name:selDesk.name,
+          price:dd.last, cur:selDesk.cur, dec:selDesk.dec, step:selDesk.step, atr:an.atr,
+          side, strikeKind:'ATM', capital:25000, qty:1, isOpen: marketInfo(selDesk.cat).open
+        };
+      }
+      const { sl, tgt } = defaultSlTgt(ordCtx);
+      document.getElementById('ord-sl').value = sl;
+      document.getElementById('ord-tgt').value = tgt;
+      document.getElementById('ord-title').textContent = ordCtx.name;
+      document.getElementById('ord-sub').textContent = `Spot ${fmtNum(ordCtx.price, ordCtx.cur, ordCtx.dec)} · ${ordCtx.mode==='DESK'?'5x Paper Sim':'1x Equity Paper'}`;
+      document.getElementById('ord-closed-banner').classList.toggle('hide', ordCtx.isOpen);
+      document.getElementById('ord-strike-wrap').classList.toggle('hide', ordCtx.mode !== 'DESK');
+      document.getElementById('ord-size-lbl').textContent = ordCtx.mode === 'DESK' ? 'Risk Capital / Margin' : 'Quantity (Shares)';
+      syncOrderSheetUI();
+      document.getElementById('order-sheet').classList.add('open');
     };
-    window.exitPaper = (reason='Manual') => {
-      if (!openPos) return;
-      const pnl = openPos.u || 0;
-      wallet.cash += pnl;
-      if (pnl >= 0) wallet.wins++; else wallet.losses++;
+    window.closeOrderSheet = () => { document.getElementById('order-sheet').classList.remove('open'); };
+    window.setOrdSide = s => {
+      if (!ordCtx) return; ordCtx.side = s;
+      const { sl, tgt } = defaultSlTgt(ordCtx);
+      document.getElementById('ord-sl').value = sl;
+      document.getElementById('ord-tgt').value = tgt;
+      syncOrderSheetUI();
+    };
+    window.setOrdStrike = k => { if (!ordCtx) return; ordCtx.strikeKind = k; syncOrderSheetUI(); };
+    window.setOrdSize = v => { if (!ordCtx) return; if (ordCtx.mode==='DESK') ordCtx.capital = v; else ordCtx.qty = v; syncOrderSheetUI(); };
+
+    function syncOrderSheetUI() {
+      if (!ordCtx) return;
+      const buyBtn = document.getElementById('ord-side-buy');
+      const sellBtn = document.getElementById('ord-side-sell');
+      buyBtn.textContent = ordCtx.mode === 'DESK' ? 'Buy CE (Bullish)' : 'Buy Long (Paper)';
+      sellBtn.textContent = ordCtx.mode === 'DESK' ? 'Buy PE (Bearish)' : 'Sell / Short (Paper)';
+      buyBtn.className = `side-btn ${ordCtx.side==='CE'?'active-buy':''}`;
+      sellBtn.className = `side-btn ${ordCtx.side==='PE'?'active-sell':''}`;
+      ['ITM','ATM','OTM'].forEach(k => document.getElementById('ord-k-'+k.toLowerCase())?.classList.toggle('active', ordCtx.strikeKind===k));
+      const presets = ordCtx.mode === 'DESK'
+        ? [[10000,'₹10k'],[25000,'₹25k'],[50000,'₹50k'],[100000,'₹1L']]
+        : [[1,'1 qty'],[5,'5 qty'],[10,'10 qty'],[25,'25 qty']];
+      const curVal = ordCtx.mode === 'DESK' ? ordCtx.capital : ordCtx.qty;
+      document.getElementById('ord-presets').innerHTML = presets.map(([v,l]) => `<button class="preset-btn ${curVal===v?'active':''}" onclick="setOrdSize(${v})">${l}</button>`).join('');
+      const subBtn = document.getElementById('ord-submit-btn');
+      subBtn.className = `btn ${ordCtx.side==='CE'?'btn-buy':'btn-sell'}`;
+      subBtn.textContent = ordCtx.mode === 'DESK'
+        ? `Place ${calcOrdStrikePrice(ordCtx)} ${ordCtx.side} (Paper)`
+        : `${ordCtx.side==='CE'?'Buy':'Short'} ${ordCtx.qty} ${ordCtx.sym} (Paper)`;
+      updateOrderPreview();
+    }
+
+    window.updateOrderPreview = () => {
+      if (!ordCtx) return;
+      const fx = ordCtx.cur === '$' ? 85 : 1;
+      const margin = ordCtx.mode === 'DESK' ? ordCtx.capital : Math.round(ordCtx.price * ordCtx.qty * fx);
+      const sl = parseFloat(document.getElementById('ord-sl').value) || 0;
+      const tgt = parseFloat(document.getElementById('ord-tgt').value) || 0;
+      const risk = Math.abs(ordCtx.price - sl);
+      const rew = Math.abs(tgt - ordCtx.price);
+      document.getElementById('ord-pv-margin').textContent = inr(margin);
+      const left = wallet.cash - margin;
+      const leftEl = document.getElementById('ord-pv-cash');
+      leftEl.textContent = inr(left);
+      leftEl.className = `kv-v ${left < 0 ? 'down' : ''}`;
+      document.getElementById('ord-pv-rr').textContent = (risk > 0 && rew > 0) ? `1 : ${(rew/risk).toFixed(1)}` : '—';
+    };
+
+    window.submitPaperOrder = () => {
+      if (!ordCtx) return;
+      const fx = ordCtx.cur === '$' ? 85 : 1;
+      const margin = ordCtx.mode === 'DESK' ? ordCtx.capital : Math.round(ordCtx.price * ordCtx.qty * fx);
+      if (margin > wallet.cash) {
+        toast(`Insufficient paper cash (Need ${inr(margin)}, have ${inr(wallet.cash)})`);
+        return;
+      }
+      const sl = parseFloat(document.getElementById('ord-sl').value) || 0;
+      const tgt = parseFloat(document.getElementById('ord-tgt').value) || 0;
+
+      // If selling a stock that you already hold Long, close/reduce that Long cleanly first!
+      if (ordCtx.mode === 'STOCK' && ordCtx.side === 'PE') {
+        const longIdx = positions.findIndex(p => p.mode==='STOCK' && p.sym===ordCtx.sym && p.side==='CE');
+        if (longIdx >= 0) {
+          exitPositionById(positions[longIdx].uid, 'Sold Long');
+          closeOrderSheet();
+          return;
+        }
+      }
+
+      const strike = ordCtx.mode === 'DESK' ? `${calcOrdStrikePrice(ordCtx)} ${ordCtx.side}` : `${ordCtx.qty} sh`;
+      const pos = {
+        uid: 'p_' + Date.now() + '_' + Math.floor(Math.random()*999),
+        mode: ordCtx.mode, id: ordCtx.id, sym: ordCtx.sym, name: ordCtx.name,
+        side: ordCtx.side, strike, entry: ordCtx.price, ltp: ordCtx.price,
+        cur: ordCtx.cur, dec: ordCtx.dec, margin, lev: ordCtx.mode==='DESK'?5:1,
+        qty: ordCtx.qty, sl, tgt, u: 0, pct: 0, openedAt: Date.now()
+      };
+      wallet.cash -= margin;
+      positions.unshift(pos);
       save('gt_wallet', wallet);
-      openPos = null;
-      save('gt_open_pos', null);
+      save('gt_positions', positions);
+      closeOrderSheet();
+      toast(`Opened ${pos.name} · ${pos.strike}`);
+      renderDesk();
+      if (curTab === 'portfolio') renderPortfolio();
+    };
+
+    window.exitPositionById = (uid, reason='Manual') => {
+      const idx = positions.findIndex(p => p.uid === uid);
+      if (idx < 0) return;
+      const p = positions[idx];
+      const pnl = Math.round(p.u || 0);
+      wallet.cash += (p.margin || 0) + pnl;
+      if (pnl >= 0) wallet.wins++; else wallet.losses++;
+      positions.splice(idx, 1);
+      tradeHistory.unshift({
+        name: p.name, strike: p.strike, side: p.side, mode: p.mode,
+        entry: p.entry, exit: p.ltp || p.entry, cur: p.cur, dec: p.dec,
+        pnl, pct: p.pct || 0, reason, closedAt: Date.now(), dur: fmtDuration(Date.now() - (p.openedAt || Date.now()))
+      });
+      tradeHistory = tradeHistory.slice(0, 60);
+      save('gt_wallet', wallet);
+      save('gt_positions', positions);
+      save('gt_trade_history', tradeHistory);
       toast(`${reason}: ${pnl>=0?'+':''}${inr(pnl)}`);
       renderDesk();
+      if (curTab === 'portfolio') renderPortfolio();
     };
+
+    window.closeAllPositions = () => {
+      if (!positions.length) return;
+      const ids = positions.map(p => p.uid);
+      ids.forEach(uid => exitPositionById(uid, 'Close All'));
+    };
+
+    window.editPositionSl = uid => {
+      const p = positions.find(x => x.uid === uid); if (!p) return;
+      const newSl = prompt(`New Stop Loss for ${p.name} (Entry ${p.entry}):`, p.sl || '');
+      if (newSl !== null && !isNaN(parseFloat(newSl))) p.sl = parseFloat(newSl);
+      const newTgt = prompt(`New Target for ${p.name} (Entry ${p.entry}):`, p.tgt || '');
+      if (newTgt !== null && !isNaN(parseFloat(newTgt))) p.tgt = parseFloat(newTgt);
+      save('gt_positions', positions);
+      renderDesk();
+      if (curTab === 'portfolio') renderPortfolio();
+      toast('Updated SL / Target');
+    };
+
+    // Legacy aliases
+    window.paperTrade = side => openOrderSheet('DESK', side);
+    window.exitPaper = (reason='Manual') => { if (positions[0]) exitPositionById(positions[0].uid, reason); };
 
     // ================== 5,900+ NSE + BSE + LIVE NEW LISTINGS ==================
     const STOCK_FILTERS = ['All','Watchlist','NSE','BSE','2026 IPOs','ETFs','US'];
@@ -2060,21 +2529,23 @@
           </tbody>
         </table>
       `;
-      drawFinBars('fin-chart', fin);
+      requestAnimationFrame(() => drawFinBars('fin-chart', fin));
     }
 
     function drawFinBars(id, fin) {
       const cv = document.getElementById(id); if (!cv) return;
-      const rect = cv.getBoundingClientRect(); if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
-      cv.width = rect.width*dpr; cv.height = rect.height*dpr;
+      const rect = cv.getBoundingClientRect();
+      const W0 = rect.width || (cv.parentElement ? cv.parentElement.clientWidth - 28 : 0) || Math.max(280, window.innerWidth - 60);
+      const H0 = rect.height || parseFloat(cv.style.height) || 200;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(W0*dpr); cv.height = Math.round(H0*dpr);
       const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
       const css = getComputedStyle(document.documentElement);
       const revC = css.getPropertyValue('--rev-bar').trim() || '#9fb8e8';
       const profC = css.getPropertyValue('--green').trim() || '#00d09c';
       const grid = css.getPropertyValue('--grid').trim() || '#171a21';
       const dim = css.getPropertyValue('--dim').trim() || '#5d6675';
-      const W=rect.width, H=rect.height, pL=4, pR=40, pT=12, pB=24, pw=W-pL-pR, ph=H-pT-pB;
+      const W=W0, H=H0, pL=4, pR=40, pT=12, pB=24, pw=W-pL-pR, ph=H-pT-pB;
       const mx = Math.max(...fin.rev, ...fin.profit, 1) * 1.1;
       ctx.font='10.5px ui-monospace,monospace';
       for (let g=0;g<=4;g++){
@@ -2097,6 +2568,15 @@
       if (!keys.gemini) throw new Error('Add your free Gemini API key in Settings first.');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(keys.gemini)}`;
       const post = async body => {
+        if (window.GeckoNet && typeof window.GeckoNet.postAsync === 'function') {
+          const txt = await new Promise((resolve, reject) => {
+            const id = 'p' + (__gnSeq++);
+            const timer = setTimeout(() => { if (__gnPending[id]) { delete __gnPending[id]; reject(new Error('AI timeout')); } }, 22000);
+            __gnPending[id] = { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } };
+            try { window.GeckoNet.postAsync(url, JSON.stringify(body), id); } catch (e) { clearTimeout(timer); delete __gnPending[id]; reject(e); }
+          });
+          return JSON.parse(txt);
+        }
         if (window.GeckoNet && typeof window.GeckoNet.post === 'function') {
           const r = window.GeckoNet.post(url, JSON.stringify(body));
           if (!r || r.startsWith('ERR:')) throw new Error(r || 'Network error');
@@ -2304,18 +2784,72 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     };
     window.clearPortfolio = () => { portfolio = []; save('gt_portfolio', portfolio); renderPortfolio(); toast('Cleared'); };
     window.delHolding = i => { portfolio.splice(i,1); save('gt_portfolio', portfolio); renderPortfolio(); };
-    window.syncPortfolioPrices = async () => {
-      if (!portfolio.length) return;
-      toast('Refreshing live prices...');
-      for (const h of portfolio) {
-        try {
-          const d = await fetchYahoo(`${h.sym}.NS`, '1d', '5d');
-          if (d.price > 0) h.ltp = d.price;
-        } catch {}
-      }
-      save('gt_portfolio', portfolio); renderPortfolio(); toast('Prices refreshed!');
+    window.setPfSub = sub => {
+      pfSub = sub;
+      document.getElementById('pf-tab-paper')?.classList.toggle('active', sub==='paper');
+      document.getElementById('pf-tab-hold')?.classList.toggle('active', sub==='holdings');
+      document.getElementById('pf-sub-paper')?.classList.toggle('hide', sub!=='paper');
+      document.getElementById('pf-sub-holdings')?.classList.toggle('hide', sub!=='holdings');
+      renderPortfolio();
     };
+
+    window.syncPortfolioPrices = async () => {
+      if (!portfolio.length) { toast('Add or import holdings first'); return; }
+      toast('Refreshing live NSE/BSE/US prices...');
+      let ok = 0;
+      for (const h of portfolio) {
+        const meta = STOCK_MAP[h.sym];
+        const ser = meta?.[5] || 'EQ';
+        const cands = ser==='US' ? [h.sym] : ser==='BSE' ? [`${h.sym}.BO`, `${h.sym}.NS`] : [`${h.sym}.NS`, `${h.sym}.BO`];
+        for (const ys of cands) {
+          try {
+            const d = await fetchYahoo(ys, '1d', '5d');
+            if (d.price > 0) { h.ltp = d.price; ok++; break; }
+          } catch {}
+        }
+      }
+      save('gt_portfolio', portfolio); renderPortfolio();
+      toast(`Updated ${ok}/${portfolio.length} holdings`);
+    };
+
     function renderPortfolio() {
+      // A) Paper Trading Account & History
+      const margin = totalUsedMargin(), mtm = totalOpenMtm(), real = totalRealizedPnl();
+      const eq = wallet.cash + margin + mtm;
+      const totTrades = (wallet.wins || 0) + (wallet.losses || 0);
+      const wr = totTrades > 0 ? Math.round(((wallet.wins || 0) / totTrades) * 100) + '%' : '—';
+      const eEl = document.getElementById('pt-equity');
+      if (eEl) {
+        eEl.textContent = inr(eq);
+        const mEl = document.getElementById('pt-mtm');
+        mEl.textContent = `${mtm>=0?'+':''}${inr(mtm)}`;
+        mEl.className = `num ${mtm>=0?'up':'down'}`;
+        document.getElementById('pt-cash').textContent = inr(wallet.cash);
+        document.getElementById('pt-margin').textContent = inr(margin);
+        const rEl = document.getElementById('pt-realized');
+        rEl.textContent = `${real>=0?'+':''}${inr(real)}`;
+        rEl.className = `kv-v ${real>=0?'up':'down'}`;
+        document.getElementById('pt-winrate').innerHTML = totTrades ? `${wr} <span style="font-size:10px;color:var(--dim);font-weight:600;display:block;">${wallet.wins}W · ${wallet.losses}L</span>` : '—';
+        document.getElementById('pt-closeall-btn')?.classList.toggle('hide', !positions.length);
+        document.getElementById('pt-open-list').innerHTML = renderPosCardsHtml(positions);
+        document.getElementById('pt-hist-count').textContent = String(tradeHistory.length);
+        document.getElementById('pt-hist-list').innerHTML = tradeHistory.length ? tradeHistory.slice(0, 25).map(t => {
+          const up = t.pnl >= 0;
+          const rBadge = t.reason==='Target Hit'?'b-green':t.reason==='SL Hit'?'b-red':'b-muted';
+          return `<div class="row-item" style="padding:10px 0;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="row-t" style="font-size:13px;">${esc(t.name)} · ${esc(t.strike)}</span>
+                <span class="badge ${rBadge}" style="font-size:9px;padding:1px 5px;">${esc(t.reason)}</span>
+              </div>
+              <div class="row-s num">${fmtNum(t.entry,t.cur,t.dec)} → ${fmtNum(t.exit,t.cur,t.dec)} · ${esc(t.dur||'—')}</div>
+            </div>
+            <div class="row-r num ${up?'up':'down'}" style="font-weight:700;font-size:13.5px;">${up?'+':''}${inr(t.pnl)}</div>
+          </div>`;
+        }).join('') : `<div class="muted-note" style="padding:8px 0;">Closed paper trades will appear here automatically.</div>`;
+      }
+
+      // B) Imported Real Holdings (.xlsx / .csv)
       let inv = 0, cur = 0;
       portfolio.forEach(h => { inv += h.qty * h.avg; cur += h.qty * (h.ltp || h.avg); });
       const pnl = cur - inv, pct = inv ? (pnl/inv)*100 : 0;
@@ -2324,17 +2858,20 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       document.getElementById('pf-count').textContent = `${portfolio.length} holding${portfolio.length===1?'':'s'}`;
       const pEl = document.getElementById('pf-pnl');
       pEl.textContent = `${pnl>=0?'+':''}${inr(pnl)} (${pct>=0?'+':''}${pct.toFixed(1)}%)`;
-      pEl.className = `mono ${pnl>=0?'up':'down'}`;
+      pEl.className = `num ${pnl>=0?'up':'down'}`;
       document.getElementById('pf-rows').innerHTML = portfolio.length ? portfolio.map((h,i)=>{
         const hp = (h.ltp||h.avg)*h.qty - h.avg*h.qty;
         return `<div class="row-item tap" onclick="openStockDetail('${esc(h.sym)}')">
-          <div><div class="row-t">${esc(h.name||h.sym)}</div><div class="row-s mono">${h.qty} qty · Avg ₹${Number(h.avg).toFixed(2)}</div></div>
-          <div class="row-r mono">
-            <div style="font-weight:600;">${inr((h.ltp||h.avg)*h.qty)}</div>
-            <div class="${hp>=0?'up':'down'}" style="font-size:11.5px;font-weight:600;">${hp>=0?'+':''}${inr(hp)}</div>
+          <div style="min-width:0;"><div class="row-t">${esc(h.name||h.sym)}</div><div class="row-s num">${h.qty} qty · Avg ₹${Number(h.avg).toFixed(2)}</div></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <div class="row-r num">
+              <div style="font-weight:700;">${inr((h.ltp||h.avg)*h.qty)}</div>
+              <div class="${hp>=0?'up':'down'}" style="font-size:11.5px;font-weight:700;">${hp>=0?'+':''}${inr(hp)}</div>
+            </div>
+            <button class="del-btn" onclick="event.stopPropagation();delHolding(${i})" aria-label="Delete">×</button>
           </div>
         </div>`;
-      }).join('') : '<div class="row-s" style="padding:18px 0;">No holdings yet. Import your Groww/Zerodha <strong>.xlsx</strong> or <strong>.csv</strong> file above.</div>';
+      }).join('') : '<div class="muted-note" style="padding:14px 0;">No imported holdings yet. Upload your Groww / Zerodha / Angel <strong>.xlsx</strong> or <strong>.csv</strong> file above.</div>';
     }
 
     // ================== LIVE MAINBOARD IPO TRACKER (RSS + AI SYNC + NSE MASTER CHECK) ==================
@@ -2476,7 +3013,7 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
         const vf = VERIFIED_FUND[sym];
         out.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <span class="badge b-green">ALREADY LISTED · ${esc(listed)}</span>
-          <span class="mono" style="font-size:11.5px;color:var(--muted);">${sym} · NSE</span>
+          <span class="mono" style="font-size:11.5px;color:var(--muted);">${esc(sym)} · ${series==='BSE'?'BSE':series==='US'?'US':'NSE'}</span>
         </div>
         <div style="font-weight:700;font-size:15px;">${esc(name)}</div>
         <div class="row-s mono" style="margin:4px 0 10px;">ISIN: ${isin} · Face Value: ₹${fv}${vf?.price?` · Last Close: ₹${vf.price}`:''}</div>
@@ -2503,12 +3040,25 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       document.getElementById('sw-auto').checked = !!prefs.auto;
       document.getElementById('sw-replay').checked = !!prefs.replay;
       document.getElementById('sel-lock').value = String(prefs.lockSec||180);
+      const kb = document.getElementById('k-status-badge');
+      if (kb) {
+        const cnt = (keys.gemini?1:0) + (keys.angel?1:0) + (keys.backend?1:0);
+        kb.textContent = keys.gemini ? 'AI READY' : cnt ? `${cnt} SET` : 'FREE MODE';
+        kb.className = `badge ${keys.gemini?'b-green':cnt?'b-blue':'b-muted'}`;
+      }
     }
     window.tog = id => { const e=document.getElementById(id); e.type=e.type==='password'?'text':'password'; };
-    window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); toast('Keys saved privately'); };
+    window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); syncSettings(); toast('Keys saved privately'); };
     window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); toast('Keys cleared'); };
     window.savePrefs = () => { prefs={auto:document.getElementById('sw-auto').checked,replay:document.getElementById('sw-replay').checked,lockSec:Number(document.getElementById('sel-lock').value)||180}; save('gt_prefs',prefs); toast('Saved'); renderDesk(); };
-    window.resetAll = () => { wallet={cash:100000,wins:0,losses:0}; aiCache={}; openPos=null; save('gt_open_pos',null); save('gt_wallet',wallet); save('gt_ai_fund_cache',aiCache); toast('Reset done'); renderDesk(); };
+    window.resetAll = () => { document.getElementById('reset-sheet').classList.add('open'); };
+    window.confirmResetPaper = () => {
+      wallet={cash:100000,wins:0,losses:0}; positions=[]; tradeHistory=[]; aiCache={};
+      save('gt_wallet',wallet); save('gt_positions',positions); save('gt_trade_history',tradeHistory);
+      save('gt_open_pos',null); save('gt_ai_fund_cache',aiCache);
+      document.getElementById('reset-sheet').classList.remove('open');
+      toast('Paper account reset to ₹1,00,000'); renderDesk(); renderPortfolio();
+    };
 
     window.go = t => {
       curTab = t;
@@ -2602,6 +3152,7 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       }
     };
 
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeOrderSheet(); document.getElementById('reset-sheet')?.classList.remove('open'); } });
     document.getElementById('pin-unlock-inp')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') unlockPin();
     });
@@ -2617,7 +3168,9 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     renderStockList();
     renderPortfolio();
     renderDesk();
-    setTimeout(() => document.getElementById('boot-splash')?.classList.add('done'), 260);
+    bindChartScrub('chart', 'chart-ohlc');
+    bindChartScrub('d-ov-chart', 'd-ov-ohlc');
+    setTimeout(() => document.getElementById('boot-splash')?.classList.add('done'), 240);
     refreshDeskAsset(selDesk);
     setTimeout(() => refreshLiveNews(false), 300);
     setTimeout(() => { if (curTab === 'desk') refreshAllGlobalIndices(); }, 600);
@@ -2626,10 +3179,22 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     let pollTick = 0;
     setInterval(() => {
       pollTick++;
-      if (openPos && openPos.id !== selDesk.id) {
-        const pa = ALL_DESK.find(x => x.id === openPos.id);
-        if (pa && (pa.cat === 'CRYPTO' || marketInfo(pa.cat).open)) refreshDeskAsset(pa, '5m');
-      }
+      const polled = new Set([selDesk.id]);
+      positions.forEach(p => {
+        if (polled.has(p.id)) return;
+        polled.add(p.id);
+        const pa = ALL_DESK.find(x => x.id === p.id);
+        if (pa && (pa.cat === 'CRYPTO' || marketInfo(pa.cat).open)) {
+          refreshDeskAsset(pa, '5m');
+        } else if (p.mode === 'STOCK' && pollTick % 2 === 0 && marketInfo(p.cur==='$'?'US':'INDIA').open) {
+          const cands = p.cur==='$' ? [p.sym] : [`${p.sym}.NS`, `${p.sym}.BO`];
+          (async () => {
+            for (const ys of cands) {
+              try { const d = await fetchYahoo(ys, '1d', '5d'); if (d.price > 0) { updatePositionsLive(p.sym, d.price); break; } } catch {}
+            }
+          })();
+        }
+      });
       if (curTab !== 'desk') return;
       if (selDesk.cat === 'CRYPTO') refreshDeskAsset(selDesk);
       else if (marketInfo(selDesk.cat).open && pollTick % 2 === 0) refreshDeskAsset(selDesk);
