@@ -217,12 +217,12 @@ async def analyze_custom_ipo(company_name: str) -> Dict[str, Any]:
         f"Cover: Profile, Valuation (P/E, ROE, Face Value), Anchor Buyers, Competitors, Future Profit Outlook, Risks & Verdict."
     )
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
         async with httpx.AsyncClient(timeout=12.0) as client:
             r = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
             r.raise_for_status()
             text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-            return {"source": "gemini-2.5-flash", "name": name, "summary": text, "checklist": []}
+            return {"source": "gemini-3.5-flash-lite", "name": name, "summary": text, "checklist": []}
     except Exception as e:
         return {
             "source": "gemini-error",

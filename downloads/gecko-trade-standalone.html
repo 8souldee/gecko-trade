@@ -826,12 +826,12 @@
       if(!keys.gemini){ out.textContent=`Add your free Gemini API key in Settings to analyze "${q}".`; return; }
       out.textContent=`Analyzing ${q}...`;
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(keys.gemini)}`,{
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(keys.gemini)}`,{
           method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({contents:[{parts:[{text:`Concise Indian Mainboard IPO analysis for "${q}": Business, P/E/ROE/Face Value to check, Anchor Buyers, Competitors, Profit Outlook, Key Risks. Do not invent live GMP numbers.`}]}]})
         });
         const d = await res.json();
-        out.textContent = d?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.';
+        out.textContent = d?.candidates?.[0]?.content?.parts?.[0]?.text || d?.error?.message || 'No response.';
       } catch(e){ out.textContent = 'Error: '+e.message; }
     };
     window.pick = id => { sel = ASSETS.find(a=>a.id===id)||ASSETS[0]; render(); tick(); };

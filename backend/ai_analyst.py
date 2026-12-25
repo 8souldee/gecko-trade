@@ -55,13 +55,13 @@ async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
         f"News=[{top_news}]. Give 3 crisp bullet points covering what lies ahead and the key risk."
     )
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
         async with httpx.AsyncClient(timeout=8.0) as client:
             r = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
             r.raise_for_status()
             data = r.json()
             text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-            result["source"] = "gemini-2.5-flash"
+            result["source"] = "gemini-3.5-flash-lite"
             result["gemini_text"] = text
     except Exception:
         pass
