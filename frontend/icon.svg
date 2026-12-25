@@ -1,18 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#064e3b"/>
-      <stop offset="100%" stop-color="#090f16"/>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D1726"/>
+      <stop offset="100%" stop-color="#05080D"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#34d399"/>
-      <stop offset="100%" stop-color="#10b981"/>
+    <linearGradient id="geckoGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38F2B8"/>
+      <stop offset="100%" stop-color="#0BB882"/>
     </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="45%">
+      <stop offset="0%" stop-color="#10E5A3" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#10E5A3" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <path d="M96 344 L196 244 L268 308 L412 152" fill="none" stroke="url(#accent)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="340,152 412,152 412,224" fill="none" stroke="url(#accent)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="196" cy="244" r="18" fill="#34d399"/>
-  <circle cx="268" cy="308" r="18" fill="#f59e0b"/>
-  <text x="256" y="438" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-weight="800" font-size="68" fill="#ecfdf5" letter-spacing="4">GECKO</text>
+  <!-- Background -->
+  <rect width="108" height="108" rx="24" fill="url(#bgGrad)"/>
+  <rect x="2" y="2" width="104" height="104" rx="22" fill="none" stroke="#10E5A3" stroke-opacity="0.28" stroke-width="1.5"/>
+  <rect width="108" height="108" rx="24" fill="url(#glow)"/>
+
+  <!-- === GECKO (TOP) === -->
+  <!-- Subtle S-curved tail -->
+  <path d="M41,49 C33,52 24,51 20,45 C17,41 21,36 25,38 C22,40 22,44 26,46 C30,48 36,46 42,42" fill="url(#geckoGrad)"/>
+  <!-- Front-left & back-left legs -->
+  <path d="M51,31 L42,26 L38,23 M42,26 L37,27 M42,26 L40,21" stroke="#10E5A3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M44,44 L38,52 L34,55 M38,52 L34,51 M38,52 L39,56" stroke="#10E5A3" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Front-right & back-right legs -->
+  <path d="M63,34 L70,40 L75,41 M70,40 L74,37 M70,40 L71,45" stroke="#10E5A3" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M52,46 L59,53 L64,54 M59,53 L63,50 M59,53 L59,57" stroke="#10E5A3" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Body (sleek curved gecko torso) -->
+  <path d="M39,45 C44,38 51,31 59,25 C64,21 69,24 67,30 C64,37 56,43 45,48 Z" fill="url(#geckoGrad)"/>
+  <!-- Head (classic rounded wedge gecko head) -->
+  <path d="M58,23 C63,16 74,14 78,19 C81,23 76,30 67,31 Z" fill="url(#geckoGrad)"/>
+  <!-- Eyes -->
+  <circle cx="69.5" cy="19.8" r="2.2" fill="#05080D"/>
+  <circle cx="70.1" cy="19.2" r="0.7" fill="#E8FFF7"/>
+  <circle cx="73.2" cy="24.2" r="2.0" fill="#05080D"/>
+  <circle cx="73.7" cy="23.6" r="0.65" fill="#E8FFF7"/>
+  <!-- Subtle dorsal spine spots -->
+  <circle cx="57" cy="31" r="1.4" fill="#062118" fill-opacity="0.55"/>
+  <circle cx="52" cy="36" r="1.3" fill="#062118" fill-opacity="0.55"/>
+  <circle cx="47" cy="40.5" r="1.2" fill="#062118" fill-opacity="0.55"/>
+
+  <!-- === ASCENDING CANDLESTICK CHART (BOTTOM) === -->
+  <line x1="18" y1="89" x2="90" y2="89" stroke="#243247" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Trend arrow line -->
+  <path d="M22,82 L36,75 L50,78 L65,67 L81,59" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75" fill="none"/>
+  <!-- Candle 1 (coral) -->
+  <line x1="25" y1="75" x2="25" y2="86" stroke="#FF5C72" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="21.5" y="78" width="7" height="6" rx="1.5" fill="#FF5C72"/>
+  <!-- Candle 2 (emerald) -->
+  <line x1="39" y1="69" x2="39" y2="85" stroke="#10E5A3" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="35.5" y="72" width="7" height="9.5" rx="1.5" fill="#10E5A3"/>
+  <!-- Candle 3 (coral pullback) -->
+  <line x1="53" y1="71" x2="53" y2="85" stroke="#FF5C72" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="49.5" y="74" width="7" height="7" rx="1.5" fill="#FF5C72"/>
+  <!-- Candle 4 (emerald breakout) -->
+  <line x1="67" y1="63" x2="67" y2="83" stroke="#10E5A3" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="63.5" y="66.5" width="7" height="12.5" rx="1.5" fill="#10E5A3"/>
+  <!-- Candle 5 (emerald rally) -->
+  <line x1="81" y1="56" x2="81" y2="81" stroke="#38F2B8" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="77.5" y="59.5" width="7" height="17" rx="1.5" fill="#10E5A3"/>
 </svg>
