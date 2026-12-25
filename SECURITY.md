@@ -6,11 +6,14 @@ Gecko Trade follows a **defense-in-depth** layered security model across both th
 
 ### 1. Android APK Hardening (`MainActivity.java`, `GeckoNetBridge.java`, `AndroidManifest.xml`)
 - **HTTPS-Only Network:** `android:usesCleartextTraffic="false"` — unencrypted HTTP traffic is blocked at the OS level.
-- **Strict Host Allowlist (Anti-SSRF):** `GeckoNetBridge` only allows outbound HTTPS calls to explicitly trusted market/AI domains:
+- **Strict Host Allowlist (Anti-SSRF):** `GeckoNetBridge` (async thread pool) only allows outbound HTTPS calls to explicitly trusted market/news/AI domains:
   - `query1.finance.yahoo.com`
   - `generativelanguage.googleapis.com`
   - `api.binance.com`
   - `nsearchives.nseindia.com`
+  - `economictimes.indiatimes.com`
+  - `feeds.finance.yahoo.com`
+  - `news.google.com`
 - **Anti-Redirect & Port Lock:** Disables HTTP redirects and blocks userinfo (`@`) and non-443 ports.
 - **Response Size Cap (Anti-DoS):** Caps responses at `2 MB` to prevent memory exhaustion.
 - **Backup Protection:** `android:allowBackup="false"` and `android:fullBackupContent="false"` prevent ADB/cloud backup extraction of local keys/portfolio.

@@ -6,9 +6,10 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Gecko Trade" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://query1.finance.yahoo.com https://generativelanguage.googleapis.com https://api.binance.com https://nsearchives.nseindia.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://query1.finance.yahoo.com https://generativelanguage.googleapis.com https://api.binance.com https://nsearchives.nseindia.com https://economictimes.indiatimes.com https://feeds.finance.yahoo.com https://news.google.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self';" />
   <title>Gecko Trade</title>
   <script src="nse_master.js"></script>
+  <script src="bse_master.js"></script>
   <style>
     /* True Midnight AMOLED Black default — crisp, high-contrast Groww/Tickertape palette */
     :root, [data-theme="black"] {
@@ -411,22 +412,19 @@
         </div>
       </div>
 
-      <!-- Tomorrow Morning Trigger Plan (HONEST predictability!) -->
+      <!-- Crisp Live Action Plan (Edge-by-Edge) -->
       <div class="sec">
         <div class="sec-hd">
-          <span class="sec-title">Next-Session Trigger Plan</span>
+          <span class="sec-title">Action Levels</span>
           <span id="gap-badge" class="badge b-amber">GAP RISK</span>
         </div>
-        <div id="trigger-plan" class="panel" style="margin:0;font-size:13px;line-height:1.55;"></div>
-        <div style="font-size:11.5px;color:var(--dim);margin-top:8px;">
-          Why signals change overnight: US close, GIFT Nifty, crude oil, and RBI/Fed headlines can gap tomorrow's open. Never enter blindly before 9:30 AM — wait for candle confirmation above/below the trigger levels.
-        </div>
+        <div id="trigger-plan" class="panel" style="margin:0;padding:10px 12px;"></div>
       </div>
 
-      <!-- 8-Factor Model -->
+      <!-- Edge-by-Edge Model Breakdown -->
       <div class="sec">
         <div class="sec-hd">
-          <span class="sec-title-sm">Model Breakdown</span>
+          <span class="sec-title-sm">Signal Edge</span>
           <span id="opt-line" class="mono" style="font-size:11.5px;color:var(--muted);">—</span>
         </div>
         <div class="g4 mono">
@@ -435,7 +433,21 @@
           <div><div class="kv-l">RSI</div><div class="kv-v" id="m-rsi">—</div></div>
           <div><div class="kv-l">ADX</div><div class="kv-v" id="m-adx">—</div></div>
         </div>
-        <div id="scen-list" style="margin-top:12px;"></div>
+        <div id="edge-tiles" class="g2" style="gap:6px;margin-top:10px;"></div>
+        <div id="scen-list" style="margin-top:10px;"></div>
+      </div>
+
+      <!-- Live Micro & Macro News + Reaction -->
+      <div class="sec">
+        <div class="sec-hd">
+          <span class="sec-title">Live News &amp; Reaction</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="news-mood-badge" class="badge b-muted">NEUTRAL</span>
+            <button class="pill-btn" onclick="refreshLiveNews(true)">↻</button>
+          </div>
+        </div>
+        <div id="news-chips" class="chip-bar" style="padding:2px 0 8px;"></div>
+        <div id="news-list"></div>
       </div>
 
       <!-- Global Indices (India, US, Europe, Asia) -->
@@ -448,15 +460,19 @@
       </div>
     </section>
 
-    <!-- ============ TAB 2: STOCKS (2,663+ OFFICIAL NSE + SEARCH + DETAIL) ============ -->
+    <!-- ============ TAB 2: STOCKS (5,900+ NSE + BSE + LIVE NEW LISTINGS) ============ -->
     <section id="v-stocks" class="hide">
       <div style="padding-top:12px;">
         <div class="flex-row">
-          <input id="stock-q" class="input" placeholder="Search 2,663+ NSE & US stocks (e.g. SYMBIOTEC, INDOMIM, TCS)..." oninput="renderStockList()" />
-          <button class="btn btn-sec" style="padding:10px 12px;flex-shrink:0;" onclick="refreshStockListQuotes()">↻</button>
+          <input id="stock-q" class="input" placeholder="Search 5,900+ NSE, BSE & US stocks..." oninput="renderStockList()" />
+          <button class="btn btn-sec" style="padding:10px 10px;flex-shrink:0;font-size:12px;" onclick="syncNseListings()" title="Sync latest NSE new listings">Sync ↻</button>
         </div>
         <div id="stock-chips" class="chip-bar"></div>
-        <div style="font-size:11.5px;color:var(--dim);padding-bottom:6px;" id="stock-count">—</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:6px;">
+          <div style="font-size:11.5px;color:var(--dim);" id="stock-count">—</div>
+          <button class="pill-btn" onclick="searchYahooLive()" style="flex-shrink:0;">Live Yahoo Search</button>
+        </div>
+        <div id="yahoo-live-box" class="hide" style="margin-bottom:8px;"></div>
       </div>
       <div id="stock-list"></div>
     </section>
@@ -766,9 +782,29 @@
     const fmtNum = (v, cur='₹', dec=2) => v == null || isNaN(v) ? '—' : cur + Number(v).toLocaleString(cur==='₹'?'en-IN':'en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2200); };
 
-    // Native Android HTTP bridge (bypasses WebView CORS cleanly!)
+    // Non-blocking Native Android HTTP bridge (bypasses WebView CORS without freezing UI!)
+    const __gnPending = {};
+    let __gnSeq = 1;
+    window.__gnDone = (id, resp) => {
+      const cb = __gnPending[id];
+      if (!cb) return;
+      delete __gnPending[id];
+      if (!resp || resp.startsWith('ERR:')) cb.reject(new Error(resp || 'empty'));
+      else cb.resolve(resp);
+    };
     function httpGet(url) {
       return new Promise((resolve, reject) => {
+        if (window.GeckoNet && typeof window.GeckoNet.getAsync === 'function') {
+          const id = 'r' + (__gnSeq++);
+          const timer = setTimeout(() => {
+            if (__gnPending[id]) { delete __gnPending[id]; reject(new Error('timeout')); }
+          }, 15000);
+          __gnPending[id] = {
+            resolve: v => { clearTimeout(timer); resolve(v); },
+            reject: e => { clearTimeout(timer); reject(e); }
+          };
+          try { window.GeckoNet.getAsync(url, id); return; } catch (e) { clearTimeout(timer); delete __gnPending[id]; }
+        }
         if (window.GeckoNet && typeof window.GeckoNet.get === 'function') {
           try {
             const resp = window.GeckoNet.get(url);
@@ -856,12 +892,22 @@
       ['ETERNAL','ETERNAL LIMITED','1','23-JUL-2021','INE758T01015','EQ'],
     ];
 
-    const ALL_STOCKS = [
-      ...((Array.isArray(window.NSE_MASTER) && window.NSE_MASTER.length > 100) ? window.NSE_MASTER : FALLBACK_NSE),
-      ...EXTRA_STOCKS
-    ];
+    const customStocks = load('gt_custom_stocks', []); // newly listed / saved Yahoo stocks
+    const ALL_STOCKS = [];
     const STOCK_MAP = {};
-    ALL_STOCKS.forEach(x => { STOCK_MAP[x[0]] = x; });
+    function registerStock(x) {
+      if (!x || !x[0]) return false;
+      const sym = String(x[0]).toUpperCase();
+      if (STOCK_MAP[sym]) return false;
+      const norm = [sym, x[1] || sym, x[2] || '—', x[3] || '', x[4] || '', x[5] || 'EQ'];
+      STOCK_MAP[sym] = norm;
+      ALL_STOCKS.push(norm);
+      return true;
+    }
+    customStocks.forEach(registerStock);
+    ((Array.isArray(window.NSE_MASTER) && window.NSE_MASTER.length > 100) ? window.NSE_MASTER : FALLBACK_NSE).forEach(registerStock);
+    (Array.isArray(window.BSE_MASTER) ? window.BSE_MASTER : []).forEach(registerStock);
+    EXTRA_STOCKS.forEach(registerStock);
 
     // Pre-verified Featured Fundamentals & Financials (Screenshots 4 & 5!)
     const VERIFIED_FUND = {
@@ -1187,10 +1233,13 @@
       document.getElementById('feed-tag').textContent = dd.src;
 
       const an = analyzeCandles(dd.candles, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
+      // Blend live micro/macro news reaction gently into confidence (+/- 6 max)
+      const nAdj = Math.round(clamp(newsMoodScore / 18, -6, 6));
+      const adjConf = clamp(an.conf + (an.sig === 'CE' ? nAdj : an.sig === 'PE' ? -nAdj : 0), 40, 90);
       const sb = document.getElementById('sig-badge');
-      sb.textContent = an.sig === 'CE' ? `CE BIAS · ${an.conf}%` : an.sig === 'PE' ? `PE BIAS · ${an.conf}%` : `WAIT · ${an.conf}%`;
+      sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.chop ? 'CHOP' : adjConf+'%'}`;
       sb.className = `badge ${an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
-      document.getElementById('sig-sub').textContent = horizon==='swing' ? 'Next-Day 1D' : 'Intraday 15m';
+      document.getElementById('sig-sub').textContent = horizon==='swing' ? '1D Swing' : '15m Live';
 
       document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}`;
       document.getElementById('hl-line').textContent = `L ${fmtNum(dd.lo,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
@@ -1198,14 +1247,26 @@
       document.getElementById('btn-ce').disabled = !(mi.open || prefs.replay);
       document.getElementById('btn-pe').disabled = !(mi.open || prefs.replay);
 
-      // Next-Session Trigger Plan (actually answers "What if tomorrow falls?")
+      // Crisp Edge-by-Edge Action Levels (no clutter!)
       const gb = document.getElementById('gap-badge');
-      gb.textContent = `GAP RISK: ${an.gapRisk}`;
+      gb.textContent = `GAP: ${an.gapRisk}`;
       gb.className = `badge ${an.gapRisk==='HIGH'?'b-red':'b-amber'}`;
+      const ceTgt = an.triggerUp + an.atr * 1.1;
+      const peTgt = an.triggerDn - an.atr * 1.1;
       document.getElementById('trigger-plan').innerHTML = `
-        <div style="margin-bottom:6px;"><strong class="up">CE Trigger:</strong> Only buy Call if price sustains above <span class="mono"><strong>${fmtNum(an.triggerUp,selDesk.cur,selDesk.dec)}</strong></span> after the first 15-min candle.</div>
-        <div style="margin-bottom:6px;"><strong class="down">PE Trigger:</strong> Switch to Put if price breaks &amp; stays below <span class="mono"><strong>${fmtNum(an.triggerDn,selDesk.cur,selDesk.dec)}</strong></span>.</div>
-        <div><strong class="warn">Cancel Rule:</strong> If tomorrow gaps more than <strong>1%</strong> against bias, SKIP the open and wait for direction.</div>
+        <div class="g2" style="gap:8px;">
+          <div style="padding:8px 10px;border-radius:8px;background:var(--green-bg);border:1px solid rgba(0,208,156,.28);">
+            <div style="font-size:10px;font-weight:700;color:var(--green);letter-spacing:.4px;">CE ABOVE</div>
+            <div class="mono" style="font-size:14.5px;font-weight:700;margin-top:2px;">${fmtNum(an.triggerUp,selDesk.cur,selDesk.dec)}</div>
+            <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(ceTgt,selDesk.cur,0)} · SL ${fmtNum(an.triggerDn,selDesk.cur,0)}</div>
+          </div>
+          <div style="padding:8px 10px;border-radius:8px;background:rgba(255,91,91,.11);border:1px solid rgba(255,91,91,.28);">
+            <div style="font-size:10px;font-weight:700;color:var(--red);letter-spacing:.4px;">PE BELOW</div>
+            <div class="mono" style="font-size:14.5px;font-weight:700;margin-top:2px;">${fmtNum(an.triggerDn,selDesk.cur,selDesk.dec)}</div>
+            <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(peTgt,selDesk.cur,0)} · SL ${fmtNum(an.triggerUp,selDesk.cur,0)}</div>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--dim);margin-top:7px;">Skip open if &gt;1% gap against bias. Wait for 15m candle close.</div>
       `;
 
       document.getElementById('m-grade').textContent = an.grade;
@@ -1213,6 +1274,24 @@
       document.getElementById('m-rsi').textContent = an.r.toFixed(0);
       document.getElementById('m-adx').textContent = an.adx;
       document.getElementById('opt-line').textContent = `ATM ${an.atm} (~${selDesk.cur}${an.prem})`;
+
+      // 4 Edge Tiles: EMA Trend, RSI Mom, ADX Strength, Live News
+      const emaBull = an.e9.at(-1) > an.e21.at(-1);
+      const rsiLbl = an.r >= 58 ? 'BULLISH' : an.r <= 42 ? 'BEARISH' : 'NEUTRAL';
+      const rsiCls = an.r >= 58 ? 'up' : an.r <= 42 ? 'down' : 'warn';
+      const adxLbl = an.adx >= 25 ? 'STRONG' : an.adx >= 18 ? 'MODERATE' : 'CHOP';
+      const adxCls = an.adx >= 25 ? 'up' : an.adx >= 18 ? 'warn' : 'down';
+      const nmLbl = newsMoodScore >= 15 ? `BULL (${newsMoodScore>0?'+':''}${newsMoodScore})` : newsMoodScore <= -15 ? `BEAR (${newsMoodScore})` : `MIXED (${newsMoodScore>0?'+':''}${newsMoodScore})`;
+      const nmCls = newsMoodScore >= 15 ? 'up' : newsMoodScore <= -15 ? 'down' : 'warn';
+      const et = document.getElementById('edge-tiles');
+      if (et) {
+        et.innerHTML = [
+          ['EMA 9/21', emaBull ? 'UP TREND' : 'DN TREND', emaBull ? 'up' : 'down'],
+          ['Momentum', `${rsiLbl} ${an.r.toFixed(0)}`, rsiCls],
+          ['Strength', `${adxLbl} ${an.adx}`, adxCls],
+          ['News Edge', nmLbl, nmCls],
+        ].map(([k, v, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 9px;border-radius:7px;background:var(--surface);border:1px solid var(--line-soft);font-size:11.5px;"><span style="color:var(--muted);">${k}</span><span class="mono ${c}" style="font-weight:700;">${v}</span></div>`).join('');
+      }
 
       const bP = Math.round(clamp(50 + (an.bull-an.bear)*7, 18, 76));
       const sP = Math.round(clamp(50 - (an.bull-an.bear)*7, 18, 76));
@@ -1234,7 +1313,110 @@
       }
 
       drawCandleChart('chart', dd.candles, selDesk.cur, selDesk.dec);
+      renderNews();
     }
+
+    // ================== LIVE MICRO & MACRO NEWS RSS ENGINE ==================
+    let newsItems = [];
+    let newsFilter = 'ALL';
+    let newsMoodScore = 0; // -100..+100
+    let newsUpdatedAt = '';
+    const NEWS_FEEDS = [
+      { src:'ET Markets', url:'https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms' },
+      { src:'India Macro', url:'https://news.google.com/rss/search?q=NIFTY+OR+Sensex+OR+RBI+stock+market+India&hl=en-IN&gl=IN&ceid=IN:en' },
+      { src:'Global/Crypto', url:'https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5ENSEI,%5EGSPC,BTC-USD&region=US&lang=en-US' },
+    ];
+    const MACRO_RE = /\b(rbi|fed|inflation|cpi|gdp|rate|rates|tariff|war|crude|oil|rupee|inr|dollar|usd|budget|election|fii|dii|nifty|sensex|nasdaq|s&p|dow|treasury|yield|recession|stimulus|china|boj|ecb|opec|gold)\b/i;
+    const BULL_WORDS = ['surge','rally','jump','gain','rise','record','high','beat','profit','growth','cut rate','rate cut','inflow','buy','upgrade','bullish','boom','soar','rebound','recover','strong','breakout','positive'];
+    const BEAR_WORDS = ['fall','drop','plunge','crash','slip','loss','miss','weak','fear','war','tariff','inflation','hike','outflow','sell','downgrade','bearish','slump','tank','tumble','decline','warning','risk','debt'];
+
+    function classifyHeadline(title) {
+      const t = title.toLowerCase();
+      let s = 0;
+      BULL_WORDS.forEach(w => { if (t.includes(w)) s += 1; });
+      BEAR_WORDS.forEach(w => { if (t.includes(w)) s -= 1; });
+      const kind = MACRO_RE.test(title) ? 'MACRO' : 'MICRO';
+      const sent = s > 0 ? 'BULL' : s < 0 ? 'BEAR' : 'NEUT';
+      const reaction = kind === 'MACRO' ? (sent==='BULL'?'Risk-On':sent==='BEAR'?'Risk-Off':'Watch') : (sent==='BULL'?'+Stock Bias':sent==='BEAR'?'-Stock Bias':'Neutral');
+      return { kind, sent, score: clamp(s, -2, 2), reaction };
+    }
+
+    function parseRssXml(xmlText, srcLabel) {
+      try {
+        const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+        const nodes = Array.from(doc.querySelectorAll('item')).slice(0, 6);
+        return nodes.map(it => {
+          const title = (it.querySelector('title')?.textContent || '').replace(/\s+-\s+[^-]+$/, '').trim();
+          const pubRaw = it.querySelector('pubDate')?.textContent || '';
+          const ts = Date.parse(pubRaw) || Date.now();
+          const info = classifyHeadline(title);
+          return { title, src: srcLabel, ts, ...info };
+        }).filter(x => x.title.length > 8);
+      } catch { return []; }
+    }
+
+    function relTime(ts) {
+      const m = Math.max(1, Math.round((Date.now() - ts) / 60000));
+      return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m/60)}h` : `${Math.round(m/1440)}d`;
+    }
+
+    window.setNewsFilter = f => { newsFilter = f; renderNews(); };
+
+    function renderNews() {
+      const chips = document.getElementById('news-chips');
+      const box = document.getElementById('news-list');
+      const badge = document.getElementById('news-mood-badge');
+      if (!chips || !box || !badge) return;
+      chips.innerHTML = ['ALL','MACRO','MICRO'].map(f => `<button class="chip ${f===newsFilter?'active':''}" onclick="setNewsFilter('${f}')">${f}</button>`).join('');
+      badge.textContent = newsItems.length ? `${newsMoodScore>=15?'BULLISH':newsMoodScore<=-15?'BEARISH':'NEUTRAL'} ${newsMoodScore>0?'+':''}${newsMoodScore}` : 'LOADING';
+      badge.className = `badge ${newsMoodScore>=15?'b-green':newsMoodScore<=-15?'b-red':'b-muted'}`;
+
+      const shown = newsItems.filter(n => newsFilter === 'ALL' || n.kind === newsFilter).slice(0, 6);
+      if (!shown.length) {
+        box.innerHTML = `<div class="muted-note" style="font-size:12px;">Tap ↻ to fetch live ET Markets, India Macro &amp; Global RSS headlines.</div>`;
+        return;
+      }
+      box.innerHTML = shown.map(n => {
+        const sc = n.sent === 'BULL' ? 'b-green' : n.sent === 'BEAR' ? 'b-red' : 'b-muted';
+        const kc = n.kind === 'MACRO' ? 'color:var(--amber);' : 'color:var(--blue);';
+        return `<div class="row-item" style="display:block;padding:8px 0;">
+          <div style="font-size:12.5px;line-height:1.35;color:var(--text);">${esc(n.title)}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:10.5px;">
+            <span class="mono" style="color:var(--dim);"><strong style="${kc}">${n.kind}</strong> · ${esc(n.src)} · ${relTime(n.ts)}</span>
+            <span class="badge ${sc}" style="padding:1px 6px;font-size:10px;">${n.reaction}</span>
+          </div>
+        </div>`;
+      }).join('') + (newsUpdatedAt ? `<div style="font-size:10px;color:var(--dim);margin-top:4px;">Live RSS updated ${newsUpdatedAt} · Zero API keys</div>` : '');
+    }
+
+    window.refreshLiveNews = async (manual=false) => {
+      if (manual) toast('Fetching live micro/macro news...');
+      const results = await Promise.allSettled(NEWS_FEEDS.map(async f => {
+        const xml = await httpGet(f.url);
+        return parseRssXml(xml, f.src);
+      }));
+      const merged = [];
+      const seen = new Set();
+      results.forEach(r => {
+        if (r.status === 'fulfilled') {
+          r.value.forEach(item => {
+            const k = item.title.toLowerCase().slice(0, 40);
+            if (!seen.has(k)) { seen.add(k); merged.push(item); }
+          });
+        }
+      });
+      if (merged.length) {
+        merged.sort((a, b) => b.ts - a.ts);
+        newsItems = merged.slice(0, 18);
+        const total = newsItems.reduce((s, x) => s + x.score * (x.kind === 'MACRO' ? 1.5 : 1), 0);
+        newsMoodScore = Math.round(clamp((total / Math.max(1, newsItems.length)) * 100, -100, 100));
+        newsUpdatedAt = new Date().toTimeString().slice(0, 5);
+        renderDesk();
+        if (manual) toast(`Loaded ${newsItems.length} live headlines`);
+      } else if (manual) {
+        toast('News RSS unreachable — check internet');
+      }
+    };
 
     function drawCandleChart(canvasId, cs, cur, dec) {
       const cv = document.getElementById(canvasId); if (!cv || !cs || cs.length < 2) return;
@@ -1268,8 +1450,8 @@
     };
     window.exitPaper = () => { if (!openPos) return; wallet.cash += openPos.u; if (openPos.u>=0) wallet.wins++; else wallet.losses++; save('gt_wallet',wallet); openPos=null; toast('Position closed'); renderDesk(); };
 
-    // ================== 2,663+ STOCKS LIST ==================
-    const STOCK_FILTERS = ['All','Watchlist','2026 IPOs','ETFs','US'];
+    // ================== 5,900+ NSE + BSE + LIVE NEW LISTINGS ==================
+    const STOCK_FILTERS = ['All','Watchlist','NSE','BSE','2026 IPOs','ETFs','US'];
     window.setStockFilter = f => { stockFilter = f; renderStockList(); };
     window.renderStockList = () => {
       document.getElementById('stock-chips').innerHTML = STOCK_FILTERS.map(f => `<button class="chip ${f===stockFilter?'active':''}" onclick="setStockFilter('${f}')">${f==='Watchlist'?`Saved (${watchlist.length})`:f}</button>`).join('');
@@ -1277,32 +1459,37 @@
       let list = ALL_STOCKS.filter(x => {
         const [sym, name, fv, listed, isin, series] = x;
         if (stockFilter === 'Watchlist' && !watchlist.includes(sym)) return false;
+        if (stockFilter === 'NSE' && (series === 'BSE' || series === 'US' || series === 'ETF')) return false;
+        if (stockFilter === 'BSE' && series !== 'BSE') return false;
         if (stockFilter === '2026 IPOs' && !listed.includes('2026')) return false;
         if (stockFilter === 'ETFs' && series !== 'ETF') return false;
         if (stockFilter === 'US' && series !== 'US') return false;
         if (q) return sym.toLowerCase().includes(q) || name.toLowerCase().includes(q) || isin.toLowerCase().includes(q);
         return true;
       });
-      document.getElementById('stock-count').textContent = `${list.length.toLocaleString()} stocks found (tap any stock for Overview, Financials & Verdict)`;
+      document.getElementById('stock-count').textContent = `${list.length.toLocaleString()} stocks (${ALL_STOCKS.length.toLocaleString()} total)`;
       const shown = list.slice(0, 60);
-      document.getElementById('stock-list').innerHTML = shown.map(([sym, name, fv, listed, isin, series]) => {
+      const yBox = document.getElementById('yahoo-live-box');
+      if (yBox && !q) { yBox.classList.add('hide'); yBox.innerHTML = ''; }
+      document.getElementById('stock-list').innerHTML = (shown.length ? shown.map(([sym, name, fv, listed, isin, series]) => {
         const vf = VERIFIED_FUND[sym];
         const starred = watchlist.includes(sym);
-        const ex = series==='US'?'NASDAQ':series==='ETF'?'NSE ETF':'NSE';
-        return `<div class="row-item tap" onclick="openStockDetail('${sym}')">
+        const ex = series==='US'?'NASDAQ':series==='ETF'?'NSE ETF':series==='BSE'?'BSE':'NSE';
+        return `<div class="row-item tap" onclick="openStockDetail('${esc(sym)}')">
           <div style="min-width:0;">
             <div class="row-t">${esc(name)}</div>
-            <div class="row-s mono">${sym} · ${ex} · FV ₹${fv}${listed.includes('2026')?' · Listed '+listed:''}</div>
+            <div class="row-s mono">${esc(sym)} · ${ex}${fv && fv!=='—' ? ' · FV ₹'+fv : ''}${listed.includes('2026')?' · Listed '+listed:''}</div>
           </div>
           <div class="row-r" style="display:flex;align-items:center;gap:8px;">
             <div class="mono" style="text-align:right;">
               <div style="font-weight:600;font-size:13.5px;">${vf ? fmtNum(vf.price, series==='US'?'$':'₹',2) : 'View'}</div>
               ${vf?.chgPct ? `<div class="${vf.chgPct>=0?'up':'down'}" style="font-size:11px;font-weight:600;">${vf.chgPct>=0?'+':''}${vf.chgPct.toFixed(2)}%</div>` : `<div style="font-size:11px;color:var(--green);">Open →</div>`}
             </div>
-            <button onclick="event.stopPropagation();toggleWatch('${sym}')" style="background:none;border:none;font-size:17px;color:${starred?'var(--amber)':'var(--dim)'};cursor:pointer;padding:2px;">${starred?'★':'☆'}</button>
+            <button onclick="event.stopPropagation();toggleWatch('${esc(sym)}')" style="background:none;border:none;font-size:17px;color:${starred?'var(--amber)':'var(--dim)'};cursor:pointer;padding:2px;">${starred?'★':'☆'}</button>
           </div>
         </div>`;
-      }).join('') + (list.length > 60 ? `<div style="padding:12px 0;font-size:12px;color:var(--muted);text-align:center;">Showing top 60 of ${list.length.toLocaleString()} — type to narrow search.</div>` : '');
+      }).join('') : `<div class="panel" style="text-align:center;font-size:12.5px;color:var(--muted);">No local match for <strong>${esc(q)}</strong>.<br><button class="btn btn-buy" style="margin-top:8px;" onclick="searchYahooLive()">Search Yahoo Live for New Listing / BSE →</button></div>`)
+        + (list.length > 60 ? `<div style="padding:12px 0;font-size:12px;color:var(--muted);text-align:center;">Showing top 60 of ${list.length.toLocaleString()} — type to narrow search.</div>` : '');
     };
     window.toggleWatch = sym => {
       const i = watchlist.indexOf(sym);
@@ -1312,7 +1499,80 @@
       renderStockList();
       if (detailSym === sym) document.getElementById('d-star-btn').textContent = watchlist.includes(sym)?'★':'☆';
     };
-    window.refreshStockListQuotes = () => { toast('Tap any stock to fetch live quote & chart'); };
+    window.refreshStockListQuotes = () => { syncNseListings(); };
+
+    // Auto-sync brand-new NSE listings directly from nsearchives.nseindia.com/content/equities/EQUITY_L.csv
+    window.syncNseListings = async (silent=false) => {
+      if (!silent) toast('Syncing live NSE listings...');
+      try {
+        const csvText = await httpGet('https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv');
+        const lines = csvText.split(/\r?\n/).slice(1);
+        const added = [];
+        for (const line of lines) {
+          if (!line) continue;
+          const cols = line.split(',').map(s => s.replace(/^"|"$/g, '').trim());
+          if (cols.length < 8) continue;
+          const [sym, name, series, listed, , , isin, fv] = cols;
+          if (!sym || !name || !/^(EQ|BE|BZ|SM|ST)$/.test(series)) continue;
+          if (registerStock([sym, name, fv || '—', listed || '', isin || '', series])) {
+            added.push([sym, name, fv || '—', listed || '', isin || '', series]);
+          }
+        }
+        if (added.length) {
+          const prev = load('gt_custom_stocks', []);
+          save('gt_custom_stocks', [...added, ...prev].slice(0, 500));
+          renderStockList();
+          toast(`Added ${added.length} new NSE listing${added.length>1?'s':''}!`);
+        } else if (!silent) {
+          toast('NSE master is up to date');
+        }
+      } catch {
+        if (!silent) toast('NSE sync blocked — use Live Yahoo Search');
+      }
+    };
+
+    // Live Yahoo Search — finds ANY stock listed even TODAY on NSE (.NS), BSE (.BO) or US!
+    window.searchYahooLive = async () => {
+      const q = (document.getElementById('stock-q').value || '').trim();
+      const box = document.getElementById('yahoo-live-box');
+      if (!q || q.length < 2) { toast('Type at least 2 letters first'); return; }
+      box.classList.remove('hide');
+      box.innerHTML = `<div class="muted-note" style="font-size:12px;">Searching Yahoo Finance live for <strong>${esc(q)}</strong>...</div>`;
+      try {
+        const raw = await httpGet(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=10&newsCount=0`);
+        const j = JSON.parse(raw);
+        const hits = (j.quotes || []).filter(h => h.symbol && h.quoteType !== 'OPTION');
+        if (!hits.length) { box.innerHTML = `<div class="muted-note" style="font-size:12px;">No live Yahoo match for "${esc(q)}".</div>`; return; }
+        box.innerHTML = `<div class="panel" style="margin:0;padding:8px 10px;">
+          <div style="font-size:10.5px;color:var(--green);font-weight:700;margin-bottom:4px;">LIVE YAHOO RESULTS (auto-saves to My Stocks)</div>
+          ${hits.map(h => {
+            const sym = h.symbol;
+            const ex = h.exchange || '';
+            const nm = h.shortname || h.longname || sym;
+            return `<div class="row-item tap" style="padding:7px 0;" onclick="openYahooHit('${esc(sym)}','${esc(nm.replace(/'/g,''))}','${esc(ex)}')">
+              <div style="min-width:0;"><div class="row-t" style="font-size:13px;">${esc(nm)}</div><div class="row-s mono">${esc(sym)} · ${esc(ex)}</div></div>
+              <span style="font-size:11px;color:var(--green);font-weight:700;">Open &amp; Save →</span>
+            </div>`;
+          }).join('')}
+        </div>`;
+      } catch (e) {
+        box.innerHTML = `<div class="down" style="font-size:12px;">Live search error: ${esc(e.message)}</div>`;
+      }
+    };
+
+    window.openYahooHit = (fullSym, name, ex) => {
+      const isNS = fullSym.endsWith('.NS');
+      const isBO = fullSym.endsWith('.BO');
+      const baseSym = (isNS || isBO) ? fullSym.slice(0, -3) : fullSym;
+      const series = isBO ? 'BSE' : (isNS ? 'EQ' : 'US');
+      const rec = [baseSym, name, '—', 'LIVE', '', series];
+      if (registerStock(rec)) {
+        const prev = load('gt_custom_stocks', []);
+        save('gt_custom_stocks', [rec, ...prev].slice(0, 500));
+        toast(`Saved ${baseSym} (${series}) to Stocks`);
+      }
+      openStockDetail(baseSym);
+    };
 
     // ================== FULL STOCK DETAIL SHEET (SCREENSHOTS 4 & 5!) ==================
     window.openStockDetail = async sym => {
@@ -1320,6 +1580,7 @@
       const meta = STOCK_MAP[sym] || [sym, sym, '—', '—', '—', 'EQ'];
       const [s, name, fv, listed, isin, series] = meta;
       const isUS = series === 'US';
+      const isBSE = series === 'BSE';
       const cur = isUS ? '$' : '₹';
       const vf = VERIFIED_FUND[sym] || {};
       const cached = aiCache[sym] || {};
@@ -1340,10 +1601,17 @@
       setDetailTab('overview');
       paintDetail(sym, meta, vf, cached);
 
-      // Fetch REAL live Yahoo Finance price, 52W High/Low, Volume & 6M daily candles!
+      // Fetch REAL live Yahoo Finance price (.NS for NSE, .BO for BSE with automatic cross-fallback!)
       try {
-        const ySym = isUS ? sym : `${sym}.NS`;
-        const d = await fetchYahoo(ySym, '1d', '6mo');
+        const candidates = isUS ? [sym] : (isBSE ? [`${sym}.BO`, `${sym}.NS`] : [`${sym}.NS`, `${sym}.BO`]);
+        let d = null;
+        for (const ySym of candidates) {
+          try {
+            const res = await fetchYahoo(ySym, '1d', '6mo');
+            if (res && res.price > 0) { d = res; break; }
+          } catch {}
+        }
+        if (!d) throw new Error('No Yahoo data');
         if (d.price > 0) {
           detailQuote = {
             price: d.price,
@@ -1947,9 +2215,18 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     renderPortfolio();
     renderDesk();
     refreshDeskAsset(selDesk);
-    setTimeout(() => { if (curTab === 'desk') refreshAllGlobalIndices(); }, 1500);
-    // Refresh active crypto every 15s (calm, no crazy jumping!)
-    setInterval(() => { if (curTab==='desk' && marketInfo(selDesk.cat).open) refreshDeskAsset(selDesk); }, 15000);
+    setTimeout(() => refreshLiveNews(false), 300);
+    setTimeout(() => { if (curTab === 'desk') refreshAllGlobalIndices(); }, 600);
+    setTimeout(() => syncNseListings(true), 4000);
+    // Crisp non-blocking live polling: 5s Crypto, 10s open equity/indices, 3m News
+    let pollTick = 0;
+    setInterval(() => {
+      pollTick++;
+      if (curTab !== 'desk') return;
+      if (selDesk.cat === 'CRYPTO') refreshDeskAsset(selDesk);
+      else if (marketInfo(selDesk.cat).open && pollTick % 2 === 0) refreshDeskAsset(selDesk);
+    }, 5000);
+    setInterval(() => refreshLiveNews(false), 180000);
     window.addEventListener('resize', () => {
       if (curTab==='desk') renderDesk();
       if (detailSym && detailTab==='financials') renderDetailFinancials();
