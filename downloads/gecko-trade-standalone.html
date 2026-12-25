@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#05070a" />
+  <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Gecko Trade" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://query1.finance.yahoo.com https://generativelanguage.googleapis.com https://api.binance.com https://nsearchives.nseindia.com https://economictimes.indiatimes.com https://feeds.finance.yahoo.com https://news.google.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self';" />
@@ -16,32 +16,36 @@
        Every accent shares one harmonious saturation & contrast family.
        ===================================================================== */
     :root, [data-theme="black"] {
-      --bg: #05070a;
-      --bg-glow: radial-gradient(ellipse 90% 38% at 50% -6%, rgba(16, 229, 163, 0.12), transparent 68%);
-      --hdr-bg: rgba(5, 7, 10, 0.86);
-      --surface: #0c1017;
-      --surface-2: #131924;
-      --line: rgba(148, 163, 184, 0.16);
-      --line-soft: rgba(148, 163, 184, 0.08);
-      --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-      --text: #f4f7fb;
-      --muted: #94a3b8;
-      --dim: #64748b;
-      --green: #10e5a3;
-      --green-bg: rgba(16, 229, 163, 0.12);
-      --green-bd: rgba(16, 229, 163, 0.30);
-      --green-txt: #032016;
-      --red: #ff5c72;
-      --red-bg: rgba(255, 92, 114, 0.12);
-      --red-bd: rgba(255, 92, 114, 0.30);
-      --amber: #fbbf24;
-      --amber-bg: rgba(251, 191, 36, 0.12);
-      --blue: #38bdf8;
-      --blue-bg: rgba(56, 189, 248, 0.12);
-      --rev-bar: #38bdf8;
-      --grid: rgba(148, 163, 184, 0.09);
-      --toast-bg: #151c28;
-      --toast-text: #f4f7fb;
+      --bg: #000000;
+      --bg-glow: radial-gradient(ellipse 90% 36% at 50% -6%, rgba(20, 184, 166, 0.14), transparent 68%);
+      --hdr-bg: rgba(0, 0, 0, 0.90);
+      --surface: #070b0d;
+      --surface-2: #0d1518;
+      --line: rgba(20, 184, 166, 0.18);
+      --line-soft: rgba(255, 255, 255, 0.08);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+      --text: #ffffff;
+      --muted: #cbd5e1;
+      --dim: #7c8b99;
+      --green: #2ead4b;
+      --green-bg: rgba(46, 173, 75, 0.15);
+      --green-bd: rgba(46, 173, 75, 0.38);
+      --green-txt: #ffffff;
+      --red: #c62828;
+      --red-btn: #8f1d1d;
+      --red-bg: rgba(185, 28, 28, 0.18);
+      --red-bd: rgba(198, 40, 40, 0.42);
+      --amber: #f5b726;
+      --amber-bg: rgba(245, 183, 38, 0.13);
+      --blue: #14b8a6;
+      --blue-bg: rgba(20, 184, 166, 0.14);
+      --accent: #14b8a6;
+      --accent-bg: rgba(20, 184, 166, 0.14);
+      --accent-bd: rgba(20, 184, 166, 0.38);
+      --rev-bar: #14b8a6;
+      --grid: rgba(255, 255, 255, 0.07);
+      --toast-bg: #0d1518;
+      --toast-text: #ffffff;
     }
     [data-theme="slate"] {
       --bg: #0b1220;
@@ -60,6 +64,10 @@
       --green-bd: rgba(34, 227, 177, 0.32);
       --green-txt: #032018;
       --red: #fb7185;
+      --red-btn: #be123c;
+      --accent: #38bdf8;
+      --accent-bg: rgba(56, 189, 248, 0.14);
+      --accent-bd: rgba(56, 189, 248, 0.34);
       --red-bg: rgba(251, 113, 133, 0.14);
       --red-bd: rgba(251, 113, 133, 0.32);
       --amber: #fcd34d;
@@ -88,6 +96,10 @@
       --green-bd: rgba(5, 150, 105, 0.28);
       --green-txt: #ffffff;
       --red: #e11d48;
+      --red-btn: #be123c;
+      --accent: #0284c7;
+      --accent-bg: rgba(2, 132, 199, 0.10);
+      --accent-bd: rgba(2, 132, 199, 0.28);
       --red-bg: rgba(225, 29, 72, 0.09);
       --red-bd: rgba(225, 29, 72, 0.26);
       --amber: #d97706;
@@ -130,8 +142,8 @@
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .brand-logo {
       width: 34px; height: 34px; border-radius: 10px; object-fit: cover;
-      border: 1px solid var(--green-bd);
-      box-shadow: 0 0 14px rgba(16, 229, 163, 0.18);
+      border: 1px solid var(--accent-bd);
+      box-shadow: 0 0 14px rgba(20, 184, 166, 0.24);
       flex-shrink: 0; background: #05080d;
     }
     .hdr-title { font-size: 16px; font-weight: 700; letter-spacing: -0.35px; line-height: 1.15; }
@@ -143,8 +155,8 @@
     .live-dot.off { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
     .hdr-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
     .eq-chip {
-      font-size: 12px; font-weight: 700; color: var(--green);
-      background: var(--green-bg); border: 1px solid var(--green-bd);
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      background: var(--accent-bg); border: 1px solid var(--accent-bd);
       padding: 5px 10px; border-radius: 999px;
     }
     .icon-btn {
@@ -182,7 +194,7 @@
       padding: 11px 2px 9px; white-space: nowrap; cursor: pointer; flex-shrink: 0;
       transition: color .15s, border-color .15s;
     }
-    .utab.active { color: var(--green); border-bottom-color: var(--green); }
+    .utab.active { color: var(--accent); border-bottom-color: var(--accent); }
 
     /* Segmented Pills */
     .pill-row { display: inline-flex; gap: 6px; }
@@ -192,7 +204,7 @@
       cursor: pointer; white-space: nowrap; transition: all .15s;
     }
     .pill-btn.active, .pill-btn:active {
-      border-color: var(--green-bd); color: var(--green); background: var(--green-bg);
+      border-color: var(--accent-bd); color: var(--accent); background: var(--accent-bg);
     }
 
     /* Price Hero */
@@ -264,8 +276,8 @@
     }
     .btn:active { transform: scale(0.98); opacity: 0.9; }
     .btn:disabled { opacity: 0.35; cursor: not-allowed; }
-    .btn-buy { background: var(--green); color: var(--green-txt); box-shadow: 0 4px 14px rgba(16, 229, 163, 0.22); }
-    .btn-sell { background: var(--red); color: #fff; box-shadow: 0 4px 14px rgba(255, 92, 114, 0.22); }
+    .btn-buy { background: var(--green); color: var(--green-txt); box-shadow: 0 4px 14px rgba(46, 173, 75, 0.28); }
+    .btn-sell { background: var(--red-btn, var(--red)); color: #fff; box-shadow: 0 4px 14px rgba(185, 28, 28, 0.30); }
     .btn-sec { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
@@ -277,7 +289,7 @@
       color: var(--text); border-radius: 11px; padding: 10.5px 13px; font-size: 13.5px; outline: none;
       transition: border-color .15s, box-shadow .15s;
     }
-    .input:focus, .select:focus { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+    .input:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
     .flex-row { display: flex; gap: 8px; align-items: center; }
     .muted-note { color: var(--muted); font-size: 12.5px; }
 
@@ -314,7 +326,7 @@
       padding: 5.5px 12.5px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
       white-space: nowrap; cursor: pointer; flex-shrink: 0; transition: all .15s;
     }
-    .chip.active { background: var(--green-bg); color: var(--green); border-color: var(--green-bd); }
+    .chip.active { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-bd); }
 
     /* Inner Panel */
     .panel {
@@ -380,13 +392,13 @@
       font-size: 10.5px; font-weight: 600; padding: 6px 0; border-radius: 12px; cursor: pointer;
       transition: all .15s;
     }
-    .nav-btn.active { color: var(--green); background: var(--green-bg); }
+    .nav-btn.active { color: var(--accent); background: var(--accent-bg); }
     .nav-btn svg { width: 19px; height: 19px; }
 
     /* Theme Segmented */
     .theme-seg { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; background: var(--surface-2); border: 1px solid var(--line); padding: 4px; border-radius: 12px; }
     .theme-opt { background: none; border: none; color: var(--muted); padding: 8px 6px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .theme-opt.active { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+    .theme-opt.active { background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent-bd); }
 
     .toast {
       position: fixed; left: 50%; transform: translateX(-50%);
@@ -593,28 +605,48 @@
       <div id="pf-rows"></div>
     </section>
 
-    <!-- ============ TAB 4: MAINBOARD IPO (CHECKED vs OFFICIAL 2,663 NSE MASTER!) ============ -->
+    <!-- ============ TAB 4: MAINBOARD IPO (LIVE RSS + AI SYNC + NSE MASTER CHECK) ============ -->
     <section id="v-ipo" class="hide">
-      <div style="padding-top:14px;">
-        <div style="font-size:19px;font-weight:700;">Mainboard IPOs</div>
-        <div style="font-size:12px;color:var(--muted);">Cross-checked against the official NSE listing master (up to 24 Dec 2026).</div>
+      <div style="padding-top:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div>
+          <div style="font-size:19px;font-weight:700;">Mainboard IPOs</div>
+          <div style="font-size:11.5px;color:var(--muted);" id="ipo-updated">Live RSS + NSE master check (5,900+ stocks).</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button class="pill-btn" onclick="refreshLiveIpoNews(true)" title="Pull live IPO headlines">RSS ↻</button>
+          <button class="pill-btn active" onclick="syncIposWithAI()" title="Fetch current Open/Upcoming IPOs via Gemini Search">Sync AI</button>
+        </div>
       </div>
 
       <!-- Smart IPO Search -->
-      <div class="panel" style="margin-top:12px;">
+      <div class="sec" style="margin-top:10px;">
         <div class="flex-row">
-          <input id="ipo-q" class="input" placeholder="Search any IPO (e.g. Indo MIM, Transline, Symbiotec)..." />
+          <input id="ipo-q" class="input" placeholder="Search any IPO (e.g. Indo MIM, Transline, Carlsberg)..." />
           <button class="btn btn-buy" style="padding:10px 15px;flex-shrink:0;" onclick="searchIpo()">Search</button>
         </div>
         <div id="ipo-search-out" class="hide" style="margin-top:12px;"></div>
       </div>
 
-      <div class="utabs">
-        <button class="utab active" data-ipostage="UPCOMING" onclick="setIpoStage('UPCOMING')">Upcoming (3)</button>
-        <button class="utab" data-ipostage="PENDING" onclick="setIpoStage('PENDING')">Allotment / Pending (4)</button>
-        <button class="utab" data-ipostage="LISTED" onclick="setIpoStage('LISTED')">Recently Listed (3)</button>
+      <!-- Live IPO Tracker Tabs -->
+      <div class="sec" style="margin-top:10px;padding-top:4px;">
+        <div class="utabs" style="margin-bottom:4px;">
+          <button class="utab active" data-ipostage="UPCOMING" id="ipo-tab-up" onclick="setIpoStage('UPCOMING')">Open / Upcoming</button>
+          <button class="utab" data-ipostage="PENDING" id="ipo-tab-pe" onclick="setIpoStage('PENDING')">Pending</button>
+          <button class="utab" data-ipostage="LISTED" id="ipo-tab-li" onclick="setIpoStage('LISTED')">Listed</button>
+        </div>
+        <div id="ipo-rows"></div>
       </div>
-      <div id="ipo-rows"></div>
+
+      <!-- Live Mainboard IPO Headlines (Zero Keys!) -->
+      <div class="sec" style="margin-top:10px;">
+        <div class="sec-hd">
+          <span class="sec-title">Live IPO Tracker Feed</span>
+          <span class="badge b-blue">LIVE RSS</span>
+        </div>
+        <div id="ipo-rss-list">
+          <div class="muted-note" style="font-size:12px;">Tap <strong>RSS ↻</strong> to pull live open, upcoming &amp; listing IPO news (zero keys required).</div>
+        </div>
+      </div>
     </section>
 
     <!-- ============ TAB 5: SETTINGS & API KEYS ============ -->
@@ -650,6 +682,11 @@
         <div class="field">
           <label for="k-client">Angel One Client Code (Optional)</label>
           <input id="k-client" type="text" class="input mono" placeholder="e.g. A123456" />
+          <div style="font-size:11px;color:var(--dim);margin-top:4px;">YES — Angel One SmartAPI gives free real-time NIFTY, BANK NIFTY, SENSEX &amp; NSE quotes! For safety, keep your PIN &amp; TOTP secret only in the Python backend env vars (<code>ANGEL_*</code>), never in chat or public repos.</div>
+        </div>
+        <div class="field">
+          <label for="k-backend">Live Backend URL (Optional — for Angel One / WebSocket)</label>
+          <input id="k-backend" type="url" class="input mono" placeholder="https://your-gecko-backend.onrender.com" />
         </div>
         <div class="btn-row">
           <button class="btn btn-buy" onclick="saveKeys()">Save Keys</button>
@@ -731,8 +768,16 @@
         <button class="utab" data-dt="verdict" onclick="setDetailTab('verdict')">Verdict</button>
       </div>
 
-      <!-- OVERVIEW TAB (Screenshot 5 layout!) -->
+      <!-- OVERVIEW TAB (with Price Chart front & center!) -->
       <div id="dt-overview">
+        <div class="sec" style="margin-top:8px;padding:12px 14px;">
+          <div class="sec-hd" style="margin-bottom:6px;">
+            <span class="sec-title-sm">Price Chart (6M Daily)</span>
+            <span id="d-ov-chart-tag" class="badge b-muted">—</span>
+          </div>
+          <canvas id="d-ov-chart" class="chart" style="height:195px;margin-top:2px;"></canvas>
+        </div>
+
         <div class="sec">
           <div class="sec-hd">
             <span class="sec-title">Performance</span>
@@ -1085,19 +1130,20 @@
     const deskData = {}; // id -> { candles, last, prev, chgPct, hi, lo, l52, h52, src }
     ALL_DESK.forEach(a => {
       deskData[a.id] = {
-        candles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6)),
+        candles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6), a.chg),
         last: a.base, prev: a.base / (1 + a.chg/100), chgPct: a.chg,
         hi: a.hi, lo: a.lo, l52: a.l52, h52: a.h52, src: a.cat==='CRYPTO'?'25 DEC REF':'24 DEC CLOSE'
       };
     });
 
-    function buildFlatHistory(endPrice, n, vol) {
-      const out = []; let p = endPrice * 0.99;
+    function buildFlatHistory(endPrice, n, vol, chgPct=0) {
+      const pct = clamp(Number(chgPct) || 0, -6, 6) / 100;
+      const startPrice = endPrice / (1 + (Math.abs(pct) < 0.001 ? 0.001 : pct * 2.2));
+      const out = []; let p = startPrice;
       for (let i=0;i<n;i++) {
-        const t = i / (n - 1);
         const drift = (endPrice - p) / Math.max(1, n - i);
-        const o = p, c = i===n-1 ? endPrice : o + drift + (Math.sin(i*0.9)*0.35)*vol;
-        out.push({ o, h: Math.max(o,c)+vol*0.25, l: Math.min(o,c)-vol*0.25, c, v: 1000 });
+        const o = p, c = i===n-1 ? endPrice : o + drift + (Math.sin(i*1.15)*0.45)*vol;
+        out.push({ o, h: Math.max(o,c)+vol*0.28, l: Math.min(o,c)-vol*0.28, c, v: 1000 });
         p = c;
       }
       return out;
@@ -1107,11 +1153,12 @@
     function applyTheme(t) {
       theme = t;
       document.documentElement.setAttribute('data-theme', t);
-      document.querySelector('meta[name="theme-color"]').setAttribute('content', t==='light'?'#f3f6fa':t==='slate'?'#0b1220':'#05070a');
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', t==='light'?'#f3f6fa':t==='slate'?'#0b1220':'#000000');
       document.querySelectorAll('.theme-opt').forEach(b => b.classList.toggle('active', b.dataset.th === t));
       save('gt_theme', t);
       if (curTab === 'desk') renderDesk();
-      if (detailSym && detailTab === 'technicals') drawCandleChart('d-chart', detailCandles, detailSym.endsWith('USD')?'$':'₹', 2);
+      if (detailSym && detailTab === 'overview' && detailCandles.length >= 2) requestAnimationFrame(() => drawCandleChart('d-ov-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2));
+      if (detailSym && detailTab === 'technicals' && detailCandles.length >= 2) requestAnimationFrame(() => drawCandleChart('d-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2));
       if (detailSym && detailTab === 'financials') renderDetailFinancials();
     }
     window.setTheme = t => { applyTheme(t); toast(t==='black'?'Midnight Black':t==='slate'?'Slate Dark':'Light'); };
@@ -1487,9 +1534,12 @@
 
     function drawCandleChart(canvasId, cs, cur, dec) {
       const cv = document.getElementById(canvasId); if (!cv || !cs || cs.length < 2) return;
-      const rect = cv.getBoundingClientRect(); if (!rect.width) return;
-      const dpr = window.devicePixelRatio || 1;
-      cv.width = rect.width*dpr; cv.height = rect.height*dpr;
+      const rect = cv.getBoundingClientRect();
+      const W = rect.width || (cv.parentElement ? cv.parentElement.clientWidth - 28 : 0) || Math.max(280, window.innerWidth - 60);
+      const H = rect.height || parseFloat(cv.style.height) || 210;
+      if (W <= 0 || H <= 0) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
       const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
       const css = getComputedStyle(document.documentElement);
       const grid = css.getPropertyValue('--grid').trim() || '#171a21';
@@ -1498,7 +1548,7 @@
       const dn = css.getPropertyValue('--red').trim() || '#ff5c72';
       const blu = css.getPropertyValue('--blue').trim() || '#38bdf8';
       const amb = css.getPropertyValue('--amber').trim() || '#fbbf24';
-      const W=rect.width, H=rect.height, pL=2, pR=62, pT=10, pB=10, pw=W-pL-pR, ph=H-pT-pB;
+      const pL=2, pR=62, pT=10, pB=10, pw=W-pL-pR, ph=H-pT-pB;
       let mn=Math.min(...cs.map(c=>c.l)), mx=Math.max(...cs.map(c=>c.h)), pad=(mx-mn)*0.12||1; mn-=pad; mx+=pad;
       const xO=i=>pL+(i+0.5)*(pw/cs.length), yO=p=>pT+((mx-p)/(mx-mn))*ph;
       ctx.font='10.5px ui-monospace,monospace';
@@ -1666,7 +1716,7 @@
         open: vf.open, prev: vf.prev, low: vf.low, high: vf.high,
         l52: vf.l52, h52: vf.h52, vol: vf.vol, vwap: vf.vwap, cur, src: vf.src || 'LOADING...'
       };
-      detailCandles = [];
+      detailCandles = (vf.price || cached.price) ? buildFlatHistory(vf.price || cached.price, 36, Math.max(0.5, (vf.price || 100) * 0.008), vf.chgPct || 0) : [];
       setDetailTab('overview');
       paintDetail(sym, meta, vf, cached);
 
@@ -1707,8 +1757,9 @@
       detailTab = dt;
       ['overview','financials','technicals','verdict'].forEach(k => document.getElementById('dt-'+k).classList.toggle('hide', k!==dt));
       document.querySelectorAll('[data-dt]').forEach(b => b.classList.toggle('active', b.dataset.dt===dt));
+      if (dt === 'overview' && detailCandles.length >= 2) requestAnimationFrame(() => drawCandleChart('d-ov-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2));
       if (dt === 'financials') renderDetailFinancials();
-      if (dt === 'technicals' && detailCandles.length) drawCandleChart('d-chart', detailCandles, detailQuote?.cur||'₹', 2);
+      if (dt === 'technicals' && detailCandles.length >= 2) requestAnimationFrame(() => drawCandleChart('d-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2));
     };
     window.setFinMode = m => {
       finMode = m;
@@ -1721,8 +1772,30 @@
       const q = detailQuote, cur = q.cur;
       document.getElementById('d-price-line').innerHTML = q.price
         ? `${fmtNum(q.price,cur,2)} <span class="${q.chgPct>=0?'up':'down'}">${q.chgPct>=0?'+':''}${q.chgPct.toFixed(2)}%</span>`
-        : `${sym} · NSE`;
+        : `${sym} · ${meta[5]==='BSE'?'BSE':'NSE'}`;
       document.getElementById('d-src-badge').textContent = q.src;
+
+      // Overview chart (visible right away!)
+      const ovTag = document.getElementById('d-ov-chart-tag');
+      if (detailCandles.length >= 2) {
+        const isLive = q.src === 'LIVE YAHOO' || q.src === 'LAST CLOSE';
+        if (ovTag) { ovTag.textContent = isLive ? q.src : 'REFERENCE'; ovTag.className = `badge ${isLive?'b-green':'b-muted'}`; }
+        if (detailTab === 'overview') requestAnimationFrame(() => drawCandleChart('d-ov-chart', detailCandles.slice(-60), cur, 2));
+      } else {
+        if (ovTag) { ovTag.textContent = 'NO DATA'; ovTag.className = 'badge b-muted'; }
+        const cv = document.getElementById('d-ov-chart');
+        if (cv) {
+          const rect = cv.getBoundingClientRect();
+          const W = rect.width || 300, H = rect.height || 195;
+          cv.width = W; cv.height = H;
+          const ctx = cv.getContext('2d');
+          ctx.clearRect(0,0,W,H);
+          ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#94a3b8';
+          ctx.font = '12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Loading live Yahoo chart...', W/2, H/2);
+        }
+      }
 
       // Range bars (exact Screenshot 5 look!)
       const setRange = (loEl, hiEl, triEl, lo, hi, p) => {
@@ -1759,9 +1832,9 @@
           ['RSI (14)', an.r.toFixed(1)], ['ADX (14)', an.adx],
           ['Support', fmtNum(an.sup,cur,0)], ['Resist', fmtNum(an.res,cur,0)],
         ].map(([k,v])=>`<div><div class="kv-l">${k}</div><div class="kv-v">${v}</div></div>`).join('');
-        if (detailTab === 'technicals') drawCandleChart('d-chart', detailCandles, cur, 2);
+        if (detailTab === 'technicals') requestAnimationFrame(() => drawCandleChart('d-chart', detailCandles.slice(-60), cur, 2));
       } else {
-        document.getElementById('d-tech-grid').innerHTML = `<div style="grid-column:span 4;color:var(--muted);font-size:12px;">Install APK v8.0.0 to load live 6-month Yahoo Finance candles cleanly inside Android.</div>`;
+        document.getElementById('d-tech-grid').innerHTML = `<div style="grid-column:span 4;color:var(--muted);font-size:12px;">Check internet connection or open inside the Android APK to load live 6-month Yahoo Finance candles.</div>`;
       }
 
       // Verdict tab
@@ -2088,29 +2161,113 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       }).join('') : '<div class="row-s" style="padding:18px 0;">No holdings yet. Import your Groww/Zerodha <strong>.xlsx</strong> or <strong>.csv</strong> file above.</div>';
     }
 
-    // ================== SMART IPO SEARCH (CHECKS REAL 2,663 NSE MASTER FIRST!) ==================
+    // ================== LIVE MAINBOARD IPO TRACKER (RSS + AI SYNC + NSE MASTER CHECK) ==================
+    let liveIpos = load('gt_live_ipos', null);
+    let ipoUpdated = load('gt_live_ipos_ts', '');
+    let ipoRssItems = [];
+    function activeIpoList() { return (Array.isArray(liveIpos) && liveIpos.length) ? liveIpos : IPOS; }
+
     window.setIpoStage = st => {
       ipoStage = st;
       document.querySelectorAll('[data-ipostage]').forEach(b => b.classList.toggle('active', b.dataset.ipostage===st));
       renderIpos();
     };
     function renderIpos() {
-      const list = IPOS.filter(i => i.stage === ipoStage);
-      document.getElementById('ipo-rows').innerHTML = list.map(ip => `<div class="row-item ${ip.stage==='LISTED'?'tap':''}" style="display:block;" ${ip.stage==='LISTED'?`onclick="openStockDetail('${ip.sym}')"`:''}>
-        <div style="display:flex;justify-content:space-between;gap:10px;">
-          <div><div class="row-t">${ip.name}</div><div class="row-s">${ip.sector} · ${ip.dates}</div></div>
-          <div class="row-r mono" style="font-size:12px;font-weight:600;">
-            <div>${ip.band}</div>
-            <div class="${ip.gmp.startsWith('+')||ip.stage==='LISTED'?'up':''}" style="font-size:11px;">${ip.gmp}</div>
+      const all = activeIpoList();
+      const cnt = st => all.filter(i => i.stage === st).length;
+      const tu = document.getElementById('ipo-tab-up'), tp = document.getElementById('ipo-tab-pe'), tl = document.getElementById('ipo-tab-li');
+      if (tu) tu.textContent = `Open / Up (${cnt('UPCOMING')})`;
+      if (tp) tp.textContent = `Pending (${cnt('PENDING')})`;
+      if (tl) tl.textContent = `Listed (${cnt('LISTED')})`;
+      const upd = document.getElementById('ipo-updated');
+      if (upd) upd.textContent = ipoUpdated ? `Synced ${ipoUpdated} · Live RSS + 5,900+ NSE/BSE check.` : 'Live RSS + 5,900+ NSE/BSE master check. Tap Sync AI for today\'s IPOs.';
+
+      const list = all.filter(i => i.stage === ipoStage);
+      document.getElementById('ipo-rows').innerHTML = list.length ? list.map(ip => {
+        const hasStock = ip.stage === 'LISTED' && ip.sym && STOCK_MAP[ip.sym];
+        const gmpStr = String(ip.gmp || '—');
+        return `<div class="row-item ${hasStock?'tap':''}" style="display:block;" ${hasStock?`onclick="openStockDetail('${esc(ip.sym)}')"`:''}>
+          <div style="display:flex;justify-content:space-between;gap:10px;">
+            <div><div class="row-t">${esc(ip.name)}</div><div class="row-s">${esc(ip.sector||'Mainboard')} · ${esc(ip.dates||'—')}</div></div>
+            <div class="row-r mono" style="font-size:12px;font-weight:600;">
+              <div>${esc(ip.band||'—')}</div>
+              <div class="${gmpStr.startsWith('+')||ip.stage==='LISTED'?'up':''}" style="font-size:11px;">${esc(gmpStr)}</div>
+            </div>
           </div>
-        </div>
-        <div class="g3 mono" style="margin-top:8px;">
-          <div><div class="kv-l">Lot</div><div class="kv-v" style="font-size:12.5px;">${ip.lot}</div></div>
-          <div><div class="kv-l">Size / Sub</div><div class="kv-v" style="font-size:12.5px;">${ip.size}</div></div>
-          <div><div class="kv-l">Listing</div><div class="kv-v" style="font-size:12.5px;">${ip.list}</div></div>
-        </div>
-      </div>`).join('');
+          <div class="g3 mono" style="margin-top:8px;">
+            <div><div class="kv-l">Lot</div><div class="kv-v" style="font-size:12.5px;">${esc(ip.lot||'—')}</div></div>
+            <div><div class="kv-l">Size / Sub</div><div class="kv-v" style="font-size:12.5px;">${esc(ip.size||'—')}</div></div>
+            <div><div class="kv-l">Listing</div><div class="kv-v" style="font-size:12.5px;">${esc(ip.list||'—')}</div></div>
+          </div>
+        </div>`;
+      }).join('') : `<div class="muted-note" style="padding:14px 2px;font-size:12.5px;">No IPOs in this tab. Tap <strong>Sync AI</strong> to pull live Open / Upcoming Mainboard IPOs.</div>`;
     }
+
+    function renderIpoRss() {
+      const box = document.getElementById('ipo-rss-list');
+      if (!box) return;
+      if (!ipoRssItems.length) {
+        box.innerHTML = `<div class="muted-note" style="font-size:12px;">Tap <strong>RSS ↻</strong> to pull live open, upcoming &amp; listing IPO news (zero keys required).</div>`;
+        return;
+      }
+      box.innerHTML = ipoRssItems.map(n => {
+        const tag = /list|debut/i.test(n.title) ? ['LISTING','b-green'] : /open|subscrib/i.test(n.title) ? ['OPEN/SUB','b-amber'] : ['UPCOMING','b-blue'];
+        return `<div class="row-item" style="display:block;padding:8px 0;">
+          <div style="font-size:12.5px;line-height:1.38;color:var(--text);">${esc(n.title)}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:10.5px;">
+            <span class="mono" style="color:var(--dim);">Google News · ${relTime(n.ts)} ago</span>
+            <span class="badge ${tag[1]}" style="padding:1px 6px;font-size:10px;">${tag[0]}</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    window.refreshLiveIpoNews = async (manual=false) => {
+      if (manual) toast('Fetching live Mainboard IPO feed...');
+      try {
+        const xml = await httpGet('https://news.google.com/rss/search?q=India+mainboard+IPO+open+OR+upcoming+OR+GMP+OR+subscription&hl=en-IN&gl=IN&ceid=IN:en');
+        const doc = new DOMParser().parseFromString(xml, 'text/xml');
+        const nodes = Array.from(doc.querySelectorAll('item')).slice(0, 8);
+        ipoRssItems = nodes.map(it => ({
+          title: (it.querySelector('title')?.textContent || '').replace(/\s+-\s+[^-]+$/, '').trim(),
+          ts: Date.parse(it.querySelector('pubDate')?.textContent || '') || Date.now(),
+        })).filter(x => x.title.length > 8);
+        renderIpoRss();
+        if (manual) toast(ipoRssItems.length ? `Loaded ${ipoRssItems.length} live IPO updates` : 'No IPO headlines found');
+      } catch {
+        if (manual) toast('IPO RSS unavailable — check internet / APK');
+      }
+    };
+
+    window.syncIposWithAI = async () => {
+      if (!keys.gemini) { toast('Add your free Gemini key in Settings first'); return; }
+      toast('Syncing live Open & Upcoming IPOs...');
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const prompt = `As of ${today}, list CURRENT Indian Mainboard IPOs in strict JSON ONLY (no markdown fences, no commentary). Include Open/Upcoming (stage="UPCOMING"), Closed/Pending Allotment or Listing (stage="PENDING"), and Recently Listed (stage="LISTED"). Return JSON array of up to 12 objects with keys: name, sym, stage, dates, list, band, lot, size, gmp, sector. Never invent fake GMP — write "Not reported" if unknown.`;
+        const txt = await callGeminiGrounded(prompt);
+        const m = txt.match(/\[[\s\S]*\]/);
+        if (!m) throw new Error('Could not parse live IPO list');
+        const arr = JSON.parse(m[0]);
+        if (!Array.isArray(arr) || !arr.length) throw new Error('Empty IPO list');
+        const clean = arr.filter(x => x && x.name && ['UPCOMING','PENDING','LISTED'].includes(String(x.stage||'').toUpperCase())).map(x => ({
+          name: String(x.name), sym: String(x.sym||'').toUpperCase(),
+          stage: String(x.stage).toUpperCase(), dates: String(x.dates||'—'),
+          list: String(x.list||'—'), band: String(x.band||'—'),
+          lot: String(x.lot||'—'), size: String(x.size||'—'),
+          gmp: String(x.gmp||'Not reported'), sector: String(x.sector||'Mainboard'),
+        }));
+        if (!clean.length) throw new Error('No valid IPO entries');
+        liveIpos = clean;
+        ipoUpdated = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short' }) + ' ' + new Date().toTimeString().slice(0,5);
+        save('gt_live_ipos', liveIpos);
+        save('gt_live_ipos_ts', ipoUpdated);
+        renderIpos();
+        toast(`Synced ${clean.length} live Mainboard IPOs!`);
+      } catch (e) {
+        toast('IPO Sync failed: ' + (e.message || 'error'));
+      }
+    };
     window.searchIpo = async () => {
       const raw = document.getElementById('ipo-q').value.trim();
       const out = document.getElementById('ipo-search-out');
@@ -2166,13 +2323,14 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       document.getElementById('k-gemini').value = keys.gemini||'';
       document.getElementById('k-angel').value = keys.angel||'';
       document.getElementById('k-client').value = keys.client||'';
+      if(document.getElementById('k-backend')) document.getElementById('k-backend').value = keys.backend||'';
       document.getElementById('sw-auto').checked = !!prefs.auto;
       document.getElementById('sw-replay').checked = !!prefs.replay;
       document.getElementById('sel-lock').value = String(prefs.lockSec||180);
     }
     window.tog = id => { const e=document.getElementById(id); e.type=e.type==='password'?'text':'password'; };
-    window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim()}; save('gt_keys',keys); toast('Keys saved privately'); };
-    window.clearKeys = () => { keys={gemini:'',angel:'',client:''}; save('gt_keys',keys); syncSettings(); toast('Keys cleared'); };
+    window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); toast('Keys saved privately'); };
+    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); toast('Keys cleared'); };
     window.savePrefs = () => { prefs={auto:document.getElementById('sw-auto').checked,replay:document.getElementById('sw-replay').checked,lockSec:Number(document.getElementById('sel-lock').value)||180}; save('gt_prefs',prefs); toast('Saved'); renderDesk(); };
     window.resetAll = () => { wallet={cash:100000,wins:0,losses:0}; aiCache={}; openPos=null; save('gt_wallet',wallet); save('gt_ai_fund_cache',aiCache); toast('Reset done'); renderDesk(); };
 
@@ -2183,7 +2341,7 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       if (t==='desk') renderDesk();
       if (t==='stocks') renderStockList();
       if (t==='portfolio') renderPortfolio();
-      if (t==='ipo') renderIpos();
+      if (t==='ipo') { renderIpos(); if (!ipoRssItems.length) refreshLiveIpoNews(false); }
     };
 
     // ================== SECURITY: SHA-256 PIN APP LOCK ==================
@@ -2299,7 +2457,8 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     window.addEventListener('resize', () => {
       if (curTab==='desk') renderDesk();
       if (detailSym && detailTab==='financials') renderDetailFinancials();
-      if (detailSym && detailTab==='technicals' && detailCandles.length) drawCandleChart('d-chart', detailCandles, detailQuote?.cur||'₹', 2);
+      if (detailSym && detailTab==='overview' && detailCandles.length >= 2) drawCandleChart('d-ov-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2);
+      if (detailSym && detailTab==='technicals' && detailCandles.length >= 2) drawCandleChart('d-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2);
     });
   </script>
 </body>

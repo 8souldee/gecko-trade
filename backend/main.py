@@ -211,6 +211,11 @@ async def brokers_status():
     }
 
 
+@app.get("/api/angel/quotes")
+async def angel_quotes():
+    return engine.angel.fetch_live_quotes()
+
+
 @app.post("/api/config")
 async def update_config(req: ConfigReq):
     for k, v in req.model_dump(exclude_none=True).items():
