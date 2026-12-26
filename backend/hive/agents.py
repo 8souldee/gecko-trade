@@ -120,10 +120,14 @@ def run_chart_agent(
     else:
         status, trust = "delayed", 0.40
 
-    # Relative volume vs previous 20 bars
-    recent_vols = [max(float(c.get("v") or 0.0), 0.0) for c in candles[-21:-1]]
+    # Relative volume using last COMPLETED bar (avoids false low volume on brand-new forming bar)
+    if len(candles) >= 22:
+        recent_vols = [max(float(c.get("v") or 0.0), 0.0) for c in candles[-22:-2]]
+        cur_vol = max(float(candles[-2].get("v") or 0.0), 0.0)
+    else:
+        recent_vols = [max(float(c.get("v") or 0.0), 0.0) for c in candles[:-1]]
+        cur_vol = max(float(candles[-1].get("v") or 0.0), 0.0)
     avg_vol = (sum(recent_vols) / len(recent_vols)) if recent_vols else 0.0
-    cur_vol = max(float(candles[-1].get("v") or 0.0), 0.0)
     vol_ratio = (cur_vol / avg_vol) if avg_vol > 0 else 1.0
 
     trend_sc = float(micro.get("trend_score") or 0.0)

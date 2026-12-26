@@ -19,6 +19,8 @@ from learner import SelfLearner
 from market_calendar import get_market_status
 from market_data import ASSET_MAP, ASSETS, MarketDataStore
 from news_macro import MacroNewsManager
+from trading.cost_model import compute_round_trip_costs, simulate_option_pnl
+from trading.risk_manager import calculate_position_size, check_ist_rollover, compute_trailing_stop, today_ist
 
 
 def now_hms() -> str:
@@ -53,6 +55,8 @@ class GeckoEngine:
             "auto_rotate": False,
             "min_confidence": 65,
             "position_size_pct": 25,
+            "risk_per_trade_pct": 1.0,
+            "sim_leverage": 1.0,
             "max_daily_loss": 6000.0,
             "cooldown_cycles": 3,
             "trailing_sl": True,
@@ -64,6 +68,7 @@ class GeckoEngine:
         # Paper Wallet (restored from SQLite)
         wallet_state = self.db.load_kv("wallet", {})
         self.cash: float = float(wallet_state.get("cash", 100000.0))
+        self.day_ist: str = str(wallet_state.get("day_ist") or today_ist())
         self.day_start_equity: float = float(wallet_state.get("day_start_equity", self.cash))
         self.peak_equity: float = float(wallet_state.get("peak_equity", self.cash))
         self.max_drawdown_pct: float = float(wallet_state.get("max_drawdown_pct", 0.0))
@@ -78,7 +83,7 @@ class GeckoEngine:
         self.alerts: List[Dict[str, str]] = self.db.load_alerts(20)
         if self.angel.configured:
             self.angel.connect()
-        self.log("SYS", "Gecko Trade v9.5 Phase 3 booted — Hive Mind (4 agents + Judge) & SQLite v3 active.")
+        self.log("SYS", "Gecko Trade v9.6 Phase 4 booted — paper trading with fees, slippage, risk sizing & walk-forward.")
 
     async def refresh_global_indices_if_stale(self, ttl_sec: int = 60) -> None:
         if self.global_indices and (time.time() - self.global_indices_ts) < ttl_sec:
@@ -100,6 +105,7 @@ class GeckoEngine:
             "wallet",
             {
                 "cash": self.cash,
+                "day_ist": self.day_ist,
                 "day_start_equity": self.day_start_equity,
                 "peak_equity": self.peak_equity,
                 "max_drawdown_pct": self.max_drawdown_pct,
@@ -274,10 +280,17 @@ class GeckoEngine:
             self.exit_position("Flip")
         asset = a["asset"]
         entry = a["last"]
-        risk_unit = max(a["micro"]["atr"] * 1.45, entry * 0.0025)
-        target = entry - risk_unit * 2.1 if side == "PE" else entry + risk_unit * 2.1
+        atr = float(a["micro"]["atr"] or 0.0)
+        risk_unit = max(atr * 1.5, entry * 0.0025)
+        target = entry - risk_unit * 2.0 if side == "PE" else entry + risk_unit * 2.0
         sl = entry + risk_unit if side == "PE" else entry - risk_unit
-        notional = max(5000.0, self.cash * (self.config["position_size_pct"] / 100.0))
+        sizing = calculate_position_size(
+            equity=self.cash,
+            entry=entry,
+            stop_loss=sl,
+            risk_per_trade_pct=float(self.config.get("risk_per_trade_pct", 1.0)),
+            max_position_pct=float(self.config.get("position_size_pct", 25.0)),
+        )
         strike = f"{a['atm_strike']} {side}"
         self.open_pos = {
             "asset_id": asset_id,
@@ -287,12 +300,17 @@ class GeckoEngine:
             "side": side,
             "strike": strike,
             "entry": entry,
+            "entry_ts_ms": int(a["candles"][-1]["t"]),
             "target": round(target, asset["dec"]),
             "sl": round(sl, asset["dec"]),
             "init_sl": round(sl, asset["dec"]),
             "trailed": False,
-            "notional": round(notional, 2),
+            "notional": sizing["notional"],
+            "qty": sizing["qty"],
+            "risk_amount": sizing["risk_amount"],
+            "atr_pct": float(a["micro"].get("atr_pct") or 0.5),
             "unrealized": 0.0,
+            "pnl_label": "SIMULATED_UNDERLYING_LINEAR (not real option premium)",
             "confidence": a["confidence"],
             "source": source,
             "time": now_hms(),
@@ -305,13 +323,18 @@ class GeckoEngine:
             },
         }
         self.db.save_open_position(self.open_pos)
-        self.log(side, f"[{source}] Entered {asset['name']} {strike} @ {asset['cur']}{entry} (Conf {a['confidence']}%)")
+        self.log(
+            side,
+            f"[{source}] Paper {asset['name']} {strike} @ {asset['cur']}{entry} | "
+            f"Notional {sizing['notional']:.0f} (risk {sizing['risk_amount']:.0f}, {self.config.get('risk_per_trade_pct', 1.0)}%)",
+        )
         return self.open_pos
 
     def exit_position(self, reason: str = "Manual") -> Optional[Dict[str, Any]]:
         if self.open_pos is None:
             return None
         pos = self.open_pos
+        asset = ASSET_MAP[pos["asset_id"]]
         cs = self.market.candles[pos["asset_id"]]
         if not cs:
             self.log("SKIP", f"Cannot price exit for {pos['asset_id']} while offline")
@@ -319,9 +342,28 @@ class GeckoEngine:
         cur_price = cs[-1]["c"]
         move_pct = (cur_price - pos["entry"]) / pos["entry"] if pos["entry"] else 0.0
         direction = 1.0 if pos["side"] == "CE" else -1.0
-        pnl = pos["notional"] * move_pct * direction * 6.0
-        self.cash += pnl
-        if pnl >= 0:
+        lev = float(self.config.get("sim_leverage", 1.0))
+        gross_pnl = pos["notional"] * move_pct * direction * lev
+        costs = compute_round_trip_costs(pos["notional"], asset)
+        net_pnl = gross_pnl - costs["total_cost"]
+
+        risk_amt = max(1.0, float(pos.get("risk_amount") or (pos["notional"] * 0.01)))
+        r_mult = round(net_pnl / risk_amt, 2)
+        bars_held = sum(1 for c in cs if int(c["t"]) > int(pos.get("entry_ts_ms") or 0))
+        opt_sim = simulate_option_pnl(
+            entry_price=float(pos["entry"]),
+            exit_price=float(cur_price),
+            side=pos["side"],
+            bars_held=bars_held,
+            bar_minutes=1 if self.timeframe == "1m" else 5 if self.timeframe == "5m" else 15 if self.timeframe == "15m" else 60,
+            atr_pct=float(pos.get("atr_pct") or 0.5),
+            notional_budget=float(pos["notional"]),
+        )
+        opt_costs = compute_round_trip_costs(pos["notional"], asset, is_option_premium=True)
+        opt_net = round(opt_sim["gross_pnl"] - opt_costs["total_cost"], 2)
+
+        self.cash += net_pnl
+        if net_pnl >= 0:
             self.wins += 1
         else:
             self.losses += 1
@@ -334,19 +376,40 @@ class GeckoEngine:
             "asset": pos["asset_name"],
             "contract": pos["strike"],
             "reason": reason,
-            "pnl": round(pnl, 2),
+            "pnl": round(net_pnl, 2),
+            "gross_pnl": round(gross_pnl, 2),
+            "fees_taxes": round(costs["brokerage"] + costs["taxes"], 2),
+            "slippage": round(costs["slippage"], 2),
+            "r_multiple": r_mult,
+            "pnl_label": f"SIMULATED_UNDERLYING_{lev:.1f}x (not real option chain)",
+            "sim_option_net_pnl": opt_net,
+            "sim_option_label": "SIMULATED_OPTIONS_MODEL",
         }
         self.closed_trades.insert(0, trade)
         self.closed_trades = self.closed_trades[:40]
         self.db.add_trade(trade)
         self.db.save_open_position(None)
         self._save_wallet()
-        self.log("WIN" if pnl >= 0 else "LOSS", f"Closed {pos['asset_name']} {pos['strike']} ({reason}) for ₹{pnl:+.0f}")
+        self.log(
+            "WIN" if net_pnl >= 0 else "LOSS",
+            f"Closed {pos['asset_name']} {pos['strike']} ({reason}) | "
+            f"Gross {gross_pnl:+.0f} - Costs {costs['total_cost']:.0f} = Net {net_pnl:+.0f} ({r_mult:+.2f}R) | "
+            f"SimOpt {opt_net:+.0f}",
+        )
         self.open_pos = None
         return trade
 
     async def step(self) -> Dict[str, Any]:
         self.cycle_count += 1
+        rolled, new_day, new_start_eq, reset_ks = check_ist_rollover(self.day_ist, self.cash)
+        if rolled:
+            self.day_ist = new_day
+            self.day_start_equity = new_start_eq
+            if reset_ks:
+                self.kill_switch = False
+            self._save_wallet()
+            self.log("SYS", f"New IST day ({new_day}) — daily loss counter reset.")
+
         await self.news.refresh_if_stale(ttl_sec=180)
         await self.refresh_global_indices_if_stale(ttl_sec=60)
 
@@ -365,23 +428,24 @@ class GeckoEngine:
             cur_price = self.market.candles[pos["asset_id"]][-1]["c"]
             move_pct = (cur_price - pos["entry"]) / pos["entry"] if pos["entry"] else 0.0
             direction = 1.0 if pos["side"] == "CE" else -1.0
-            pos["unrealized"] = round(pos["notional"] * move_pct * direction * 6.0, 2)
+            lev = float(self.config.get("sim_leverage", 1.0))
+            pos["unrealized"] = round(pos["notional"] * move_pct * direction * lev, 2)
 
-            # Trailing Stop-Loss
-            risk_dist = abs(pos["entry"] - pos["init_sl"])
-            if self.config["trailing_sl"] and risk_dist > 0:
-                if pos["side"] == "CE" and cur_price > pos["entry"] + risk_dist * 0.9:
-                    new_sl = max(pos["sl"], cur_price - risk_dist * 0.85)
-                    if new_sl > pos["sl"] + risk_dist * 0.08:
-                        pos["sl"] = round(new_sl, asset["dec"])
-                        pos["trailed"] = True
-                        self.log("TRAIL", f"Trailed {pos['asset_name']} {pos['strike']} SL to {asset['cur']}{pos['sl']}")
-                elif pos["side"] == "PE" and cur_price < pos["entry"] - risk_dist * 0.9:
-                    new_sl = min(pos["sl"], cur_price + risk_dist * 0.85)
-                    if new_sl < pos["sl"] - risk_dist * 0.08:
-                        pos["sl"] = round(new_sl, asset["dec"])
-                        pos["trailed"] = True
-                        self.log("TRAIL", f"Trailed {pos['asset_name']} {pos['strike']} SL to {asset['cur']}{pos['sl']}")
+            # Trailing Stop-Loss (tightens only, persisted to SQLite)
+            if self.config["trailing_sl"]:
+                new_sl, changed = compute_trailing_stop(
+                    side=pos["side"],
+                    entry=float(pos["entry"]),
+                    init_sl=float(pos["init_sl"]),
+                    current_sl=float(pos["sl"]),
+                    cur_price=float(cur_price),
+                    dec=asset["dec"],
+                )
+                if changed:
+                    pos["sl"] = new_sl
+                    pos["trailed"] = True
+                    self.db.save_open_position(pos)
+                    self.log("TRAIL", f"Trailed {pos['asset_name']} {pos['strike']} SL to {asset['cur']}{pos['sl']}")
 
             self.phase = f"MANAGING {pos['strike']}"
             p_analysis = self.analyze_asset(pos["asset_id"])

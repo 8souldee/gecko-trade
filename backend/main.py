@@ -276,8 +276,10 @@ async def select_asset(req: SelectReq):
 class ConfigReq(BaseModel):
     auto_decide: Optional[bool] = None
     auto_rotate: Optional[bool] = None
-    min_confidence: Optional[int] = Field(default=None, ge=50, le=95)
+    min_confidence: Optional[int] = Field(default=None, ge=30, le=95)
     position_size_pct: Optional[int] = Field(default=None, ge=1, le=50)
+    risk_per_trade_pct: Optional[float] = Field(default=None, ge=0.1, le=5.0)
+    sim_leverage: Optional[float] = Field(default=None, ge=1.0, le=10.0)
     max_daily_loss: Optional[float] = Field(default=None, ge=100, le=10_000_000)
     cooldown_cycles: Optional[int] = Field(default=None, ge=0, le=200)
     trailing_sl: Optional[bool] = None
@@ -353,19 +355,76 @@ async def reset_account():
     return engine.build_payload()
 
 
+@app.get("/api/trading/costs")
+async def trading_costs():
+    from trading.cost_model import COST_PROFILES
+    return {
+        "profiles": COST_PROFILES,
+        "pnl_note": "Paper underlying P&L and simulated option P&L (estimated Delta/Gamma/Theta) are strictly separated and labeled SIMULATED.",
+    }
+
+
+@app.get("/api/trading/walkforward/{asset_id}")
+async def trading_walkforward(
+    asset_id: str,
+    interval: str = "1h",
+    horizon: int = 16,
+    sl_atr_mult: float = 1.5,
+    tp_rr: float = 2.0,
+):
+    from trading.history_fetcher import fetch_deep_history
+    from trading.walkforward import run_walkforward_backtest
+
+    aid = validate_symbol(asset_id)
+    if aid not in ASSET_MAP:
+        raise HTTPException(status_code=404, detail="Unknown asset id")
+    iv = interval.strip().lower()
+    if iv not in ("5m", "15m", "30m", "1h", "1d"):
+        raise HTTPException(status_code=400, detail="interval must be 5m, 15m, 30m, 1h, or 1d")
+    horizon = max(4, min(60, int(horizon)))
+    sl_atr_mult = max(0.5, min(4.0, float(sl_atr_mult)))
+    tp_rr = max(0.5, min(5.0, float(tp_rr)))
+
+    asset = ASSET_MAP[aid]
+    try:
+        hist = await fetch_deep_history(asset, interval=iv, binance_pages=3)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Deep history fetch failed: {redact_secrets(str(exc))[:160]}")
+
+    report = run_walkforward_backtest(
+        candles=hist["bars"],
+        asset=asset,
+        interval=hist["interval"],
+        horizon=horizon,
+        sl_atr_mult=sl_atr_mult,
+        tp_rr=tp_rr,
+        position_pct=float(engine.config.get("position_size_pct", 25)),
+        include_costs=True,
+    )
+    return {"history_source": hist["source"], "history_range": hist["range"], "history_cached": hist["cached"], **report}
+
+
 @app.post("/api/backtest/{asset_id}")
 async def backtest_asset(asset_id: str):
+    from trading.history_fetcher import fetch_deep_history
     aid = validate_symbol(asset_id)
     if aid not in ASSET_MAP:
         raise HTTPException(status_code=404, detail="Unknown asset id")
     asset = ASSET_MAP[aid]
-    macro = engine.news.compute_macro_score(asset)
-    return run_backtest(
-        candles=engine.market.candles[aid],
-        asset=asset,
-        macro_score=macro["score"],
-        min_confidence=max(58, int(engine.config["min_confidence"]) - 3),
-    )
+    candles = engine.market.candles[aid]
+    interval = engine.timeframe
+    hist_note = "in-memory live cache"
+    if len(candles) < 200:
+        try:
+            hist = await fetch_deep_history(asset, interval="1h", binance_pages=3)
+            candles = hist["bars"]
+            interval = hist["interval"]
+            hist_note = f"{hist['source']} ({hist['range']})"
+        except Exception:
+            pass
+    report = run_backtest(candles=candles, asset=asset, interval=interval)
+    report["history_source"] = hist_note
+    return report
 
 
 @app.post("/api/ai/brief")
