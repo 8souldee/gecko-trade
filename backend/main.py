@@ -65,7 +65,7 @@ async def lifespan(_: FastAPI):
 _prod = is_production()
 app = FastAPI(
     title="Gecko Trade API",
-    version="8.1.0",
+    version="9.3.0-p1",
     lifespan=lifespan,
     docs_url=None if _prod else "/docs",
     redoc_url=None if _prod else "/redoc",
@@ -148,18 +148,28 @@ GLOBAL_INDICES = [
 
 @app.get("/api/global-indices")
 async def get_global_indices():
-    return {"as_of": "2026-12-24", "indices": GLOBAL_INDICES}
+    return {
+        "as_of": "2026-12-24",
+        "status": "reference_fallback",
+        "note": "Hardcoded Dec 24, 2026 close reference — live server-side index polling arrives in Phase 2.",
+        "indices": GLOBAL_INDICES,
+    }
 
 
 @app.get("/api/health")
 async def health():
     return {
         "name": "Gecko Trade",
+        "version": "9.3.0-p1",
         "status": "ok",
         "cycle": engine.cycle_count,
         "phase": engine.phase,
         "live_rss_ok": engine.news.live_rss_ok,
+        "news_error": engine.news.last_error,
+        "news_sources": engine.news.source_status,
+        "feeds": engine.market.status_snapshot(),
         "gemini_enabled": engine.news.gemini_enabled,
+        "angel_configured": engine.angel.configured,
     }
 
 

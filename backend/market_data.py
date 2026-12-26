@@ -53,8 +53,9 @@ def make_synthetic_candles(asset: Dict[str, Any], count: int = 70) -> List[Dict[
 
 
 async def fetch_binance_klines(symbol: str, interval: str = "1m", limit: int = 70) -> List[Dict[str, Any]]:
-    url = "https://api.binance.com/api/v3/klines"
-    async with httpx.AsyncClient(timeout=4.5) as client:
+    # Primary: data-api.binance.vision (public market data mirror; avoids HTTP 451 geo-blocks on cloud hosts)
+    url = "https://data-api.binance.vision/api/v3/klines"
+    async with httpx.AsyncClient(timeout=6.0) as client:
         r = await client.get(url, params={"symbol": symbol, "interval": interval, "limit": limit})
         r.raise_for_status()
         rows = r.json()
@@ -74,8 +75,8 @@ async def fetch_binance_klines(symbol: str, interval: str = "1m", limit: int = 7
 
 async def fetch_yahoo_klines(symbol: str, interval: str = "5m", rng: str = "1d") -> List[Dict[str, Any]]:
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
-    headers = {"User-Agent": "Mozilla/5.0 GeckoTrade/1.0"}
-    async with httpx.AsyncClient(timeout=4.5, headers=headers) as client:
+    headers = {"User-Agent": "Mozilla/5.0 GeckoTrade/9.3"}
+    async with httpx.AsyncClient(timeout=6.0, headers=headers) as client:
         r = await client.get(url, params={"interval": interval, "range": rng})
         r.raise_for_status()
         data = r.json()["chart"]["result"][0]
@@ -102,12 +103,16 @@ class MarketDataStore:
     def __init__(self) -> None:
         self.candles: Dict[str, List[Dict[str, Any]]] = {}
         self.feed_mode: Dict[str, str] = {}
+        self.last_error: Dict[str, str | None] = {}
+        self.last_ok_ts: Dict[str, float] = {}
         self.flow_ratio: Dict[str, float] = {}
         self.bias: Dict[str, float] = {}
         for a in ASSETS:
-            self.candles[a["id"]] = make_synthetic_candles(a, 70)
-            self.feed_mode[a["id"]] = "simulated"
-            self.flow_ratio[a["id"]] = 1.04 + (random.random() - 0.5) * 0.14
+            self.candles[a["id"]] = []
+            self.feed_mode[a["id"]] = "offline"
+            self.last_error[a["id"]] = "Waiting for first live fetch"
+            self.last_ok_ts[a["id"]] = 0.0
+            self.flow_ratio[a["id"]] = 1.0
             self.bias[a["id"]] = 0.0
 
     async def refresh_asset(self, asset_id: str, interval: str = "1m") -> None:
@@ -117,48 +122,40 @@ class MarketDataStore:
                 rows = await fetch_binance_klines(asset["symbol"], interval=interval, limit=70)
                 if len(rows) >= 20:
                     self.candles[asset_id] = rows
-                    self.feed_mode[asset_id] = "live-binance"
-                    # Derive live buy/sell flow ratio from taker volume
+                    self.feed_mode[asset_id] = "live-binance-vision"
+                    self.last_error[asset_id] = None
+                    self.last_ok_ts[asset_id] = time.time()
                     tb = sum(x.get("tbv") or 0.0 for x in rows[-10:])
                     tv = sum(x["v"] for x in rows[-10:]) or 1.0
                     ratio = tb / max(tv - tb, 1e-6)
                     self.flow_ratio[asset_id] = max(0.55, min(1.65, ratio))
                     return
+                raise ValueError(f"Insufficient Binance klines returned ({len(rows)})")
             elif asset["source"] == "yahoo":
                 yi = "5m" if interval in ("1m", "5m") else interval
                 rows = await fetch_yahoo_klines(asset["symbol"], interval=yi, rng="5d")
                 if len(rows) >= 20:
                     self.candles[asset_id] = rows
                     self.feed_mode[asset_id] = "live-yahoo"
+                    self.last_error[asset_id] = None
+                    self.last_ok_ts[asset_id] = time.time()
                     return
-        except Exception:
-            pass
+                raise ValueError(f"Insufficient Yahoo candles returned ({len(rows)})")
+        except Exception as e:
+            self.last_error[asset_id] = str(e)[:180]
+            # Never fabricate synthetic candles! Mark delayed if real cache exists, else offline.
+            if self.candles[asset_id]:
+                self.feed_mode[asset_id] = "delayed"
+            else:
+                self.feed_mode[asset_id] = "offline"
 
-        # Fallback: smooth synthetic live tick so dashboard never stalls
-        self._step_synthetic(asset)
-
-    def _step_synthetic(self, asset: Dict[str, Any]) -> None:
-        aid = asset["id"]
-        cs = self.candles[aid]
-        prev = cs[-1]
-        self.bias[aid] *= 0.90
-        delta = (random.random() - 0.5 + self.bias[aid]) * asset["vol"] * 0.65
-        o = prev["c"]
-        c = max(asset["vol"] * 2, o + delta)
-        h = max(o, c) + random.random() * asset["vol"] * 0.35
-        l = max(asset["vol"], min(o, c) - random.random() * asset["vol"] * 0.35)
-        v = 140.0 + random.random() * 860.0 + abs(delta / asset["vol"]) * 320.0
-        cs.append({
-            "t": int(time.time() * 1000),
-            "o": round(o, asset["dec"]),
-            "h": round(h, asset["dec"]),
-            "l": round(l, asset["dec"]),
-            "c": round(c, asset["dec"]),
-            "v": round(v, 2),
-            "tbv": None,
-        })
-        if len(cs) > 70:
-            cs.pop(0)
-        direction = 1.0 if delta >= 0 else -1.0
-        self.flow_ratio[aid] = max(0.58, min(1.55, self.flow_ratio[aid] + direction * (0.015 + random.random() * 0.02)))
-        self.feed_mode[aid] = "simulated"
+    def status_snapshot(self) -> Dict[str, Any]:
+        return {
+            aid: {
+                "mode": self.feed_mode[aid],
+                "bars": len(self.candles[aid]),
+                "last_ok_ts": self.last_ok_ts[aid],
+                "last_error": self.last_error[aid],
+            }
+            for aid in self.feed_mode
+        }

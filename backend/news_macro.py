@@ -15,10 +15,10 @@ from typing import Any, Dict, List
 
 import httpx
 
-# Free public RSS feeds (zero API key required!)
+# Free public RSS feeds (zero API key required — verified live Dec 26, 2026)
 RSS_SOURCES = [
     ("INDIA", "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", ["INDIA", "NIFTY", "BANK", "RBI", "FII"]),
-    ("CRYPTO", "https://www.coindesk.com/arc/outboundfeeds/rss/", ["CRYPTO", "BTC", "ETH", "SOL", "ETF"]),
+    ("CRYPTO", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=BTC-USD,ETH-USD&region=US&lang=en-US", ["CRYPTO", "BTC", "ETH", "SOL", "ETF"]),
     ("US", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=^GSPC&region=US&lang=en-US", ["US", "FED", "TECH", "GLOBAL"]),
     ("GLOBAL", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=GC=F&region=US&lang=en-US", ["GLOBAL", "GOLD", "US", "GEO"]),
 ]
@@ -35,18 +35,6 @@ BEAR_WORDS = {
     "breakdown", "inflation", "war", "tariff", "tariffs", "risk", "slip", "slips",
     "spike", "negative", "loss", "losses", "plunge", "plunges", "liquidation", "hawkish", "fear",
 }
-
-FALLBACK_NEWS = [
-    {"text": "FIIs turn net buyers in Indian cash equities; DIIs add steady domestic support", "country": "INDIA", "tags": ["INDIA", "NIFTY", "BANK", "FII"], "score": 0.72, "impact": "HIGH", "source": "macro-sim"},
-    {"text": "RBI liquidity stance remains supportive for bank credit and corporate growth", "country": "INDIA", "tags": ["INDIA", "BANK", "RBI", "NIFTY"], "score": 0.64, "impact": "HIGH", "source": "macro-sim"},
-    {"text": "India VIX eases intraday as put writers defend ATM strike support zones", "country": "INDIA", "tags": ["INDIA", "NIFTY", "BANK"], "score": 0.50, "impact": "MED", "source": "macro-sim"},
-    {"text": "US core inflation cools modestly, keeping Fed easing expectations alive", "country": "US", "tags": ["US", "FED", "GLOBAL", "TECH", "CRYPTO", "GOLD"], "score": 0.76, "impact": "HIGH", "source": "macro-sim"},
-    {"text": "US 10Y Treasury yields edge higher, creating brief drag on high-beta tech", "country": "US", "tags": ["US", "TECH", "FED", "GLOBAL"], "score": -0.58, "impact": "HIGH", "source": "macro-sim"},
-    {"text": "Spot crypto ETFs register resilient net institutional inflows", "country": "CRYPTO", "tags": ["CRYPTO", "BTC", "ETF", "US"], "score": 0.80, "impact": "HIGH", "source": "macro-sim"},
-    {"text": "Derivatives desks report leverage flush across perpetual futures markets", "country": "CRYPTO", "tags": ["CRYPTO", "BTC", "ETH", "SOL"], "score": -0.62, "impact": "HIGH", "source": "macro-sim"},
-    {"text": "Central bank gold accumulation supports bullion amid softer dollar index", "country": "GLOBAL", "tags": ["GLOBAL", "GOLD", "US"], "score": 0.66, "impact": "MED", "source": "macro-sim"},
-    {"text": "Brent crude uptick lifts energy inflation watch across emerging markets", "country": "GLOBAL", "tags": ["GLOBAL", "ENERGY", "INDIA"], "score": -0.52, "impact": "HIGH", "source": "macro-sim"},
-]
 
 
 def score_headline(text: str) -> float:
@@ -89,27 +77,26 @@ class MacroNewsManager:
         self.items: List[Dict[str, Any]] = []
         self.last_fetch: float = 0.0
         self.live_rss_ok: bool = False
+        self.last_error: str | None = "Waiting for first live RSS fetch"
+        self.source_status: Dict[str, Dict[str, Any]] = {}
         self.gemini_enabled: bool = bool(os.getenv("GEMINI_API_KEY"))
-        self._seed_fallback()
-
-    def _seed_fallback(self) -> None:
-        now = datetime.now().strftime("%H:%M")
-        self.items = [
-            {**item, "time": now} for item in FALLBACK_NEWS
-        ]
 
     async def refresh_if_stale(self, ttl_sec: int = 180) -> None:
         if time.time() - self.last_fetch < ttl_sec:
             return
         self.last_fetch = time.time()
         fetched: List[Dict[str, Any]] = []
-        headers = {"User-Agent": "Mozilla/5.0 GeckoTrade/1.0"}
+        errors: List[str] = []
+        headers = {"User-Agent": "Mozilla/5.0 GeckoTrade/9.3"}
 
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True, headers=headers) as client:
             for country, url, base_tags in RSS_SOURCES:
                 try:
                     resp = await client.get(url)
                     if resp.status_code != 200:
+                        err = f"HTTP {resp.status_code}"
+                        self.source_status[country] = {"ok": False, "items": 0, "error": err}
+                        errors.append(f"{country}: {err}")
                         continue
                     root = ET.fromstring(resp.text)
                     count = 0
@@ -133,14 +120,21 @@ class MacroNewsManager:
                         count += 1
                         if count >= 5:
                             break
-                except Exception:
+                    self.source_status[country] = {"ok": count > 0, "items": count, "error": None if count else "Empty RSS"}
+                except Exception as e:
+                    err = str(e)[:120]
+                    self.source_status[country] = {"ok": False, "items": 0, "error": err}
+                    errors.append(f"{country}: {err}")
                     continue
 
         if fetched:
-            # Keep any custom user-injected headlines
             custom = [x for x in self.items if x.get("country") == "CUSTOM"]
             self.items = (custom + fetched)[:32]
             self.live_rss_ok = True
+            self.last_error = "; ".join(errors) if errors else None
+        else:
+            self.live_rss_ok = False
+            self.last_error = "; ".join(errors) or "All RSS feeds failed"
 
     def inject_custom(self, text: str, asset_tags: List[str]) -> Dict[str, Any]:
         sc = score_headline(text)

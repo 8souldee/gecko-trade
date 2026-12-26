@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Gecko Trade" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://query1.finance.yahoo.com https://generativelanguage.googleapis.com https://api.binance.com https://nsearchives.nseindia.com https://economictimes.indiatimes.com https://feeds.finance.yahoo.com https://news.google.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src https://query1.finance.yahoo.com https://generativelanguage.googleapis.com https://api.binance.com https://data-api.binance.vision https://nsearchives.nseindia.com https://economictimes.indiatimes.com https://feeds.finance.yahoo.com https://news.google.com https://*.onrender.com https://*.up.railway.app https://*.fly.dev https://*.run.app http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob:; object-src 'none'; base-uri 'self';" />
   <title>Gecko Trade</title>
   <script src="nse_master.js"></script>
   <script src="bse_master.js"></script>
@@ -537,10 +537,16 @@
           <div id="desk-tf-bar" class="tf-bar" style="justify-content:space-between;"></div>
         </div>
 
+        <div id="desk-err-bar" class="hide" style="margin:2px 0 6px;padding:7px 10px;border-radius:9px;background:var(--red-bg);border:1px solid var(--red-bd);font-size:11px;line-height:1.35;color:var(--text);display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span id="desk-err-txt"></span>
+          <button class="pill-btn" style="flex-shrink:0;color:var(--text);border-color:var(--red-bd);" onclick="retryDeskFeed()">Retry</button>
+        </div>
+
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:2px 0 4px;">
           <div id="chart-ohlc" class="ohlc-bar num" style="margin:0;padding:0;">Drag chart to inspect OHLC</div>
           <div id="ov-bar" style="display:flex;gap:4px;"></div>
         </div>
+        <div id="chart-empty" class="hide" style="height:220px;display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed var(--line);border-radius:12px;margin-top:6px;padding:16px;font-size:12.5px;color:var(--muted);"></div>
         <canvas id="chart" class="chart"></canvas>
         <div class="chart-foot mono" style="border-bottom:none;padding:6px 0 10px;">
           <span id="sr-line">S —  ·  R —</span>
@@ -627,8 +633,12 @@
       <div class="sec">
         <div class="sec-hd" style="margin-bottom:6px;">
           <span class="sec-title">Global Indices</span>
-          <button class="pill-btn" onclick="refreshAllGlobalIndices()">Refresh ↻</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="gi-status-badge" class="badge b-muted">OFFLINE</span>
+            <button class="pill-btn" onclick="refreshAllGlobalIndices()">Refresh ↻</button>
+          </div>
         </div>
+        <div id="gi-err-note" class="hide" style="font-size:11px;color:var(--amber);margin-bottom:6px;"></div>
         <div id="gi-chips" class="chip-bar" style="padding:0 0 8px;"></div>
         <div id="global-indices-grid" class="g2" style="gap:8px;"></div>
       </div>
@@ -787,7 +797,7 @@
       <div class="sec" style="margin-top:10px;">
         <div class="sec-hd">
           <span class="sec-title">Live IPO Tracker Feed</span>
-          <span class="badge b-blue">LIVE RSS</span>
+          <span id="ipo-rss-badge" class="badge b-muted">OFFLINE</span>
         </div>
         <div id="ipo-rss-list">
           <div class="muted-note" style="font-size:12px;">Tap <strong>RSS ↻</strong> to pull live open, upcoming &amp; listing IPO news (zero keys required).</div>
@@ -845,6 +855,14 @@
           <button class="btn btn-sec" style="padding:9px 8px;font-size:12px;" onclick="reconnectAngelBackend()">Reconnect Angel ↻</button>
         </div>
         <div id="angel-status-out" class="hide" style="margin-top:7px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;line-height:1.4;"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-hd">
+          <span class="sec-title-sm">Feed Health Check</span>
+          <button id="diag-btn" class="pill-btn active" onclick="testAllFeeds()">Test All Feeds</button>
+        </div>
+        <div id="feed-diag-out" class="muted-note" style="font-size:11.5px;line-height:1.45;">Run a live check from this device to see which feeds work, which are CORS-blocked, and why.</div>
       </div>
 
       <div class="sec">
@@ -1395,46 +1413,79 @@
     let detailQuote = null;
     let detailCandles = [];
 
-    const deskData = {}; // id -> { candles, sigCandles, last, prev, chgPct, hi, lo, l52, h52, src }
+    const deskData = {}; // id -> { candles, sigCandles, last, prev, chgPct, hi, lo, l52, h52, src, status, lastErr, lastOkTs }
     let chartOverlays = load('gt_overlays', { ema:true, vwap:true, sr:true, bb:false, sig:true });
     let proofOpen = false;
     let deskAiCache = load('gt_desk_ai_cache', {});
+    const candleSnap = load('gt_candle_snap', {});
+    let giStatus = { ok: 0, total: 0, err: '', ts: 0 };
+    let newsStatus = { state: 'offline', err: '', okCount: 0 };
+    let ipoRssStatus = { state: 'offline', err: '' };
+
     ALL_DESK.forEach(a => {
-      const seedVol = Math.max(a.base * 0.0022, a.step * 0.25, 0.05);
-      const hist = buildFlatHistory(a.base, 80, seedVol, a.chg, a.id.length * 7 + Math.round(a.base) % 19);
+      const snap = candleSnap[a.id];
+      const hasSnap = snap && Array.isArray(snap.candles) && snap.candles.length >= 15;
       deskData[a.id] = {
-        candles: hist.slice(-45),
-        sigCandles: hist,
-        last: a.base, prev: a.base / (1 + a.chg/100), chgPct: a.chg,
-        hi: a.hi, lo: a.lo, l52: a.l52, h52: a.h52, src: a.cat==='CRYPTO'?'25 DEC REF':'24 DEC CLOSE'
+        candles: hasSnap ? snap.candles : [],
+        sigCandles: hasSnap ? (snap.sigCandles || snap.candles) : [],
+        sigReady: hasSnap && (snap.sigCandles?.length || 0) >= 70,
+        last: hasSnap && snap.last > 0 ? snap.last : a.base,
+        prev: hasSnap && snap.prev > 0 ? snap.prev : a.base / (1 + a.chg/100),
+        chgPct: hasSnap && snap.chgPct != null ? snap.chgPct : a.chg,
+        hi: hasSnap && snap.hi ? snap.hi : a.hi,
+        lo: hasSnap && snap.lo ? snap.lo : a.lo,
+        l52: a.l52, h52: a.h52,
+        src: hasSnap ? `CACHED ${snap.at || ''}` : 'REF CLOSE (NOT LIVE)',
+        status: hasSnap ? 'delayed' : 'offline',
+        lastErr: hasSnap ? '' : 'Loading live feed...',
+        lastOkTs: hasSnap ? (snap.ts || 0) : 0
       };
     });
 
-    function buildFlatHistory(endPrice, n, vol, chgPct=0, seed=7) {
-      const pct = clamp(Number(chgPct) || 0, -5, 5) / 100;
-      const startPrice = endPrice / (1 + pct * 0.7);
-      const pts = [];
-      let raw = startPrice;
-      for (let i = 0; i < n; i++) {
-        const wave = Math.sin((i + seed) * 0.55) * 0.85 + Math.cos((i + seed) * 0.23) * 1.15 + Math.sin((i + seed) * 1.37) * 0.45;
-        const drift = (endPrice - startPrice) / n;
-        raw = Math.max(endPrice * 0.5, raw + drift + wave * vol * 0.65);
-        pts.push(raw);
+    function friendlyNetErr(err, label='Feed') {
+      const s = String(err?.message || err || 'Network error');
+      const isBrowser = !(window.GeckoNet && typeof window.GeckoNet.getAsync === 'function');
+      if (/HTTP 451/i.test(s)) return `${label}: Geo-blocked (HTTP 451). Using mirror or backend proxy.`;
+      if (/HTTP 429/i.test(s)) return `${label}: Rate-limited (HTTP 429). Wait a moment and retry.`;
+      if (/HTTP 403/i.test(s)) return `${label}: Blocked (HTTP 403).`;
+      if (/Host blocked/i.test(s)) return `${label}: Host not in Android allowlist.`;
+      if (/timeout|timed out/i.test(s)) return `${label}: Timed out — check internet.`;
+      if (isBrowser && /Failed to fetch|NetworkError|Load failed|CORS/i.test(s)) {
+        return `${label}: Blocked by browser CORS. Use the Android APK (native bridge) or add a FastAPI Backend URL in Settings.`;
       }
-      // Re-anchor final bar seamlessly onto endPrice
-      const shift = endPrice - pts[n - 1];
-      const out = [];
-      for (let i = 0; i < n; i++) {
-        const c = pts[i] + shift * (i / Math.max(1, n - 1));
-        const o = i === 0 ? c - Math.sin(seed) * vol * 0.2 : out[i - 1].c;
-        const wick = (0.35 + Math.abs(Math.sin((i + seed) * 1.9)) * 0.55) * vol;
-        out.push({
-          t: Date.now() - (n - i) * 900000,
-          o, h: Math.max(o, c) + wick * 0.6, l: Math.max(0.0001, Math.min(o, c) - wick * 0.55), c,
-          v: Math.round(900 + Math.abs(Math.sin(i * 0.8 + seed)) * 1800)
-        });
-      }
-      return out;
+      return `${label}: ${s.replace(/^ERR:/, '').slice(0, 120)}`;
+    }
+
+    async function fetchBinanceVision(assetId, tfId='15m', limit=500) {
+      const pair = assetId === 'BTC' ? 'BTCUSDT' : assetId === 'ETH' ? 'ETHUSDT' : null;
+      if (!pair) throw new Error('Not a Binance crypto pair');
+      const ivMap = { '5m':'5m', '15m':'15m', '1H':'1h', '2H':'2h', '1M':'1d', '6M':'1d', '1Y':'1d', 'ALL':'1M' };
+      const iv = ivMap[tfId] || '15m';
+      const url = `https://data-api.binance.vision/api/v3/klines?symbol=${pair}&interval=${iv}&limit=${limit}`;
+      const raw = await httpGet(url);
+      const rows = JSON.parse(raw);
+      if (!Array.isArray(rows) || !rows.length) throw new Error('Empty Binance Vision response');
+      const candles = rows.map(r => ({ t:+r[0], o:+r[1], h:+r[2], l:+r[3], c:+r[4], v:+r[5], tbv:+r[9] }));
+      const last = candles.at(-1).c;
+      const dayRef = iv === '15m' && candles.length >= 96 ? candles.at(-96).c : candles[0].o;
+      return {
+        price: last, prev: dayRef, chgPct: ((last - dayRef) / Math.max(1e-6, dayRef)) * 100,
+        hi: Math.max(...candles.slice(-24).map(c=>c.h)), lo: Math.min(...candles.slice(-24).map(c=>c.l)),
+        cur: '$', candles, provider: 'BINANCE VISION'
+      };
+    }
+
+    function saveCandleSnap(id, entry) {
+      try {
+        candleSnap[id] = {
+          candles: (entry.candles || []).slice(-60),
+          sigCandles: (entry.sigCandles || []).slice(-220),
+          last: entry.last, prev: entry.prev, chgPct: entry.chgPct,
+          hi: entry.hi, lo: entry.lo, ts: Date.now(),
+          at: new Date().toTimeString().slice(0, 5)
+        };
+        save('gt_candle_snap', candleSnap);
+      } catch {}
     }
 
     // ================== THEME ==================
@@ -1537,14 +1588,23 @@
     async function refreshSignalFeed(a) {
       if (!a) return;
       try {
-        const d = await fetchYahoo(a.yahoo, '15m', '1mo');
+        let d = null;
+        try {
+          d = await fetchYahoo(a.yahoo, '15m', '1mo');
+        } catch (ye) {
+          if (a.id === 'BTC' || a.id === 'ETH') d = await fetchBinanceVision(a.id, '15m', 500);
+          else throw ye;
+        }
         if (d.candles && d.candles.length >= 25) {
           deskData[a.id].sigCandles = d.candles.slice(-900);
           deskData[a.id].sigReady = true;
           delete __anCache[a.id];
+          saveCandleSnap(a.id, deskData[a.id]);
           if (curTab === 'desk' && selDesk.id === a.id) renderDesk();
         }
-      } catch {}
+      } catch (e) {
+        if (!deskData[a.id].sigCandles?.length) deskData[a.id].lastErr = friendlyNetErr(e, a.short);
+      }
     }
 
     async function refreshDeskAsset(a, useTf) {
@@ -1552,21 +1612,34 @@
       try {
         const tfId = useTf || deskTf;
         const tf = getTf(tfId);
-        const [d, angelQ] = await Promise.all([fetchYahoo(a.yahoo, tf.iv, tf.rg), fetchAngelQuote(a.id)]);
-        const livePrice = (angelQ && angelQ.ltp > 0) ? angelQ.ltp : d.price;
+        let d = null, angelQ = null, yahooErr = null;
+        const angelP = fetchAngelQuote(a.id);
+        try {
+          d = await fetchYahoo(a.yahoo, tf.iv, tf.rg);
+        } catch (ye) {
+          yahooErr = ye;
+          if (a.id === 'BTC' || a.id === 'ETH') {
+            d = await fetchBinanceVision(a.id, tfId, tfId === '15m' ? 500 : 120);
+          }
+        }
+        angelQ = await angelP;
+        if (!d && !angelQ) throw yahooErr || new Error('No live quote returned');
+        const livePrice = (angelQ && angelQ.ltp > 0) ? angelQ.ltp : (d?.price || 0);
         if (livePrice > 0) {
-          const agg = aggregateCandles(d.candles, tf.agg);
+          const agg = d ? aggregateCandles(d.candles || [], tf.agg) : [];
           const nowStr = new Date().toTimeString().slice(0, 8);
           const prevEntry = deskData[a.id] || {};
-          const prevClose = angelQ?.close || d.prev || livePrice;
-          const dayChg = (angelQ?.pct_change != null) ? +angelQ.pct_change : ((d.chgPct != null && d.chgPct !== 0) ? d.chgPct : (((livePrice - prevClose) / (prevClose || 1)) * 100));
-          const keepCs = agg.length >= 6 ? agg.slice(-tf.keep) : prevEntry.candles;
+          const prevClose = angelQ?.close || d?.prev || prevEntry.prev || livePrice;
+          const dayChg = (angelQ?.pct_change != null) ? +angelQ.pct_change : ((d?.chgPct != null && d.chgPct !== 0) ? d.chgPct : (((livePrice - prevClose) / (prevClose || 1)) * 100));
+          const keepCs = agg.length >= 6 ? agg.slice(-tf.keep) : (prevEntry.candles || []);
           const firstOpen = keepCs?.[0]?.o || prevClose;
           const periodChg = ((livePrice - firstOpen) / Math.max(1e-6, firstOpen)) * 100;
-          candleCache[a.id + ':' + tfId] = keepCs;
+          if (keepCs.length >= 6) candleCache[a.id + ':' + tfId] = keepCs;
           const keepSig = (prevEntry.sigReady && prevEntry.sigCandles?.length >= 120)
             ? prevEntry.sigCandles
             : ((tfId === '15m' && agg.length >= 40) ? agg.slice(-900) : (prevEntry.sigCandles || keepCs));
+          const isOpen = marketInfo(a.cat).open;
+          const prov = angelQ ? `ANGEL ${nowStr}` : (d?.provider === 'BINANCE VISION' ? `BINANCE ${nowStr}` : (isOpen ? `LIVE ${nowStr}` : `DELAYED · CLOSE`));
           deskData[a.id] = {
             candles: keepCs,
             sigCandles: keepSig,
@@ -1575,18 +1648,28 @@
             last: livePrice, prev: prevClose,
             chgPct: dayChg,
             periodChg,
-            hi: angelQ?.high || d.hi || livePrice, lo: angelQ?.low || d.lo || livePrice,
-            l52: d.l52 || a.l52, h52: d.h52 || a.h52,
-            src: angelQ ? `ANGEL ${nowStr}` : (marketInfo(a.cat).open ? `LIVE ${nowStr}` : 'REAL CLOSE')
+            hi: angelQ?.high || d?.hi || prevEntry.hi || livePrice,
+            lo: angelQ?.low || d?.lo || prevEntry.lo || livePrice,
+            l52: d?.l52 || a.l52, h52: d?.h52 || a.h52,
+            src: prov,
+            status: (angelQ || d?.provider === 'BINANCE VISION' || isOpen) ? 'live' : 'delayed',
+            lastErr: '',
+            lastOkTs: Date.now()
           };
+          saveCandleSnap(a.id, deskData[a.id]);
           if (!deskData[a.id].sigReady) refreshSignalFeed(a);
           updatePositionsLive(a.id, livePrice);
           if (curTab === 'desk') renderDesk();
         }
-      } catch {
-        // Keep seeded realistic Dec 24-25 reference data cleanly!
+      } catch (e) {
+        const cur = deskData[a.id];
+        cur.lastErr = friendlyNetErr(e, a.short);
+        cur.status = (cur.candles && cur.candles.length >= 15) ? 'delayed' : 'offline';
+        if (cur.status === 'offline') cur.src = 'OFFLINE (NO LIVE DATA)';
+        if (curTab === 'desk' && selDesk.id === a.id) renderDesk();
       }
     }
+    window.retryDeskFeed = () => { toast(`Retrying ${selDesk.short}...`); refreshDeskAsset(selDesk, deskTf); refreshSignalFeed(selDesk); };
 
     // ================== ADAPTIVE 4-STRATEGY QUANT ENGINE (v9.2) ==================
     const STRAT_LABELS = { PB:'Pullback', MR:'Mean Rev', SQ:'Squeeze', MOM:'Momentum', WAIT:'No Edge' };
@@ -1935,26 +2018,31 @@
 
     window.refreshAllGlobalIndices = async () => {
       toast('Refreshing global indices...');
-      let ok = 0;
+      let ok = 0, lastE = '';
       await Promise.allSettled(GLOBAL_INDEX_IDS.map(async id => {
         const a = ALL_DESK.find(x => x.id === id);
         if (!a) return;
         try {
           const d = await fetchYahoo(a.yahoo, '1d', '1mo');
           if (d.price > 0) {
+            const prevE = deskData[a.id] || {};
             deskData[a.id] = {
-              candles: d.candles.length >= 10 ? d.candles.slice(-45) : deskData[a.id].candles,
+              ...prevE,
+              candles: d.candles.length >= 10 ? d.candles.slice(-45) : (prevE.candles || []),
               last: d.price, prev: d.prev || d.price,
               chgPct: d.chgPct || (((d.price-(d.prev||d.price))/(d.prev||1))*100),
               hi: d.hi || d.price, lo: d.lo || d.price, l52: d.l52 || a.l52, h52: d.h52 || a.h52,
-              src: marketInfo(a.cat).open ? 'LIVE YAHOO' : 'REAL CLOSE'
+              src: marketInfo(a.cat).open ? 'LIVE YAHOO' : 'DELAYED · CLOSE',
+              status: marketInfo(a.cat).open ? 'live' : 'delayed',
+              lastErr: '', lastOkTs: Date.now()
             };
             ok++;
           }
-        } catch {}
+        } catch (e) { lastE = friendlyNetErr(e, a.short); }
       }));
+      giStatus = { ok, total: GLOBAL_INDEX_IDS.length, err: ok === 0 ? (lastE || 'All index fetches failed') : (ok < GLOBAL_INDEX_IDS.length ? `${GLOBAL_INDEX_IDS.length - ok} failed` : ''), ts: Date.now() };
       renderDesk();
-      toast(ok > 0 ? `Updated ${ok}/${GLOBAL_INDEX_IDS.length} indices` : 'Using cached closes');
+      toast(ok > 0 ? `Updated ${ok}/${GLOBAL_INDEX_IDS.length} indices` : (giStatus.err || 'Offline — could not refresh indices'));
     };
 
     function renderDesk() {
@@ -1968,17 +2056,32 @@
 
       const dd = deskData[selDesk.id];
       const mi = marketInfo(selDesk.cat);
-      document.getElementById('hdr-dot').className = `live-dot ${mi.open ? '' : 'off'}`;
-      document.getElementById('hdr-sub').textContent = mi.open ? `LIVE · ${mi.istStr}` : `${mi.reason}`;
+      const hasReal = Array.isArray(dd.candles) && dd.candles.length >= 15;
+      const isLive = dd.status === 'live';
+      const isDelayed = dd.status === 'delayed';
+      document.getElementById('hdr-dot').className = `live-dot ${isLive && mi.open ? '' : 'off'}`;
+      document.getElementById('hdr-sub').textContent = isLive ? `LIVE · ${mi.istStr}` : isDelayed ? `DELAYED · ${mi.reason}` : `OFFLINE · ${mi.istStr}`;
       document.getElementById('hdr-eq').textContent = inr(wallet.cash + totalUsedMargin() + totalOpenMtm());
 
       document.getElementById('sym-tabs').innerHTML = DESK_ASSETS.map(a => `<button class="utab ${a.id===selDesk.id?'active':''}" onclick="pickDesk('${a.id}')">${a.short}</button>`).join('') +
         (!DESK_ASSETS.some(a => a.id === selDesk.id) ? `<button class="utab active" onclick="pickDesk('${selDesk.id}')">${esc(selDesk.short)}</button>` : '');
       renderGlobalIndices();
+      const gib = document.getElementById('gi-status-badge');
+      const gie = document.getElementById('gi-err-note');
+      if (gib) {
+        gib.textContent = giStatus.total ? (giStatus.ok > 0 ? `LIVE ${giStatus.ok}/${giStatus.total}` : 'OFFLINE') : 'REF CLOSE';
+        gib.className = `badge ${giStatus.ok > 0 ? 'b-green' : 'b-muted'}`;
+      }
+      if (gie) {
+        const showGie = giStatus.total > 0 && giStatus.err;
+        gie.classList.toggle('hide', !showGie);
+        if (showGie) gie.textContent = giStatus.err;
+      }
+
       document.getElementById('sym-full').textContent = `${selDesk.name} · ${mi.reason}`;
       document.getElementById('sym-price').textContent = fmtNum(dd.last, selDesk.cur, selDesk.dec);
-      const firstO = dd.candles?.[0]?.o || dd.prev || dd.last;
-      const tfChg = (dd.candles && dd.candles.length >= 2) ? (((dd.last - firstO) / Math.max(1e-6, firstO)) * 100) : dd.chgPct;
+      const firstO = hasReal ? (dd.candles[0]?.o || dd.prev || dd.last) : (dd.prev || dd.last);
+      const tfChg = hasReal ? (((dd.last - firstO) / Math.max(1e-6, firstO)) * 100) : dd.chgPct;
       const showChg = (deskTf === '5m' || deskTf === '15m') ? dd.chgPct : tfChg;
       const showLbl = (deskTf === '5m' || deskTf === '15m') ? '24h' : deskTf;
       const ce = document.getElementById('sym-chg');
@@ -1990,7 +2093,56 @@
         c24.className = `badge ${dd.chgPct>=0?'b-green':'b-red'}`;
         c24.style.display = (deskTf === '5m' || deskTf === '15m') ? 'none' : 'inline-flex';
       }
-      document.getElementById('feed-tag').textContent = dd.src;
+      document.getElementById('feed-tag').textContent = dd.src || (isLive ? 'LIVE' : isDelayed ? 'DELAYED' : 'OFFLINE');
+      renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
+
+      // Readable error bar + honest empty-state chart (NEVER emit fake CE/PE signals on offline/seeded bars!)
+      const errBar = document.getElementById('desk-err-bar');
+      const errTxt = document.getElementById('desk-err-txt');
+      const emptyBox = document.getElementById('chart-empty');
+      const chartCv = document.getElementById('chart');
+      const showErr = !isLive && !!dd.lastErr && dd.lastErr !== 'Loading live feed...';
+      if (errBar && errTxt) {
+        errBar.classList.toggle('hide', !showErr);
+        if (showErr) errTxt.textContent = dd.lastErr;
+      }
+      if (!hasReal) {
+        const sb = document.getElementById('sig-badge');
+        sb.textContent = dd.lastErr && dd.lastErr !== 'Loading live feed...' ? 'OFFLINE' : 'LOADING';
+        sb.className = 'badge b-muted';
+        document.getElementById('sig-sub').textContent = 'No live candles — signal paused';
+        if (chartCv) chartCv.classList.add('hide');
+        if (emptyBox) {
+          emptyBox.classList.remove('hide');
+          emptyBox.innerHTML = dd.lastErr && dd.lastErr !== 'Loading live feed...'
+            ? `<div><strong style="color:var(--text);">Live chart unavailable</strong><div style="margin-top:5px;">${esc(dd.lastErr)}</div><div style="margin-top:8px;color:var(--dim);font-size:11px;">Signals are disabled offline — never computed from fake candles.</div></div>`
+            : `<div>Loading live ${esc(selDesk.short)} candles…</div>`;
+        }
+        document.getElementById('sr-line').textContent = 'S — · R —';
+        document.getElementById('hl-line').textContent = 'VWAP — · H —';
+        document.getElementById('gap-badge').textContent = 'OFFLINE';
+        document.getElementById('gap-badge').className = 'badge b-muted';
+        document.getElementById('trigger-plan').innerHTML = `<div class="muted-note" style="font-size:12px;">Waiting for real market candles before computing Entry, Target, SL &amp; R:R.</div>`;
+        const gp = document.getElementById('gap-plan'); if (gp) gp.innerHTML = '';
+        ['m-grade','m-agree','m-rsi','m-adx'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '—'; });
+        document.getElementById('opt-line').textContent = 'No live data';
+        const et = document.getElementById('edge-tiles'); if (et) et.innerHTML = '';
+        const cc = document.getElementById('check-chips'); if (cc) cc.innerHTML = `<span class="badge b-muted" style="font-size:10px;">Offline — signals paused</span>`;
+        const pp = document.getElementById('proof-panel'); if (pp) pp.innerHTML = `<div class="muted-note" style="font-size:11.5px;">Connect to load real 15m candles for strategy backtesting.</div>`;
+        document.getElementById('scen-list').innerHTML = '';
+        document.getElementById('closed-note').classList.toggle('hide', mi.open);
+        renderDeskAiCache();
+        const posSec = document.getElementById('pos-sec');
+        const posBadge = document.getElementById('pos-count-badge');
+        const posList = document.getElementById('pos-list');
+        if (posSec) posSec.classList.toggle('hide', !positions.length);
+        if (posBadge) posBadge.textContent = String(positions.length);
+        if (posList) posList.innerHTML = renderPosCardsHtml(positions);
+        renderNews();
+        return;
+      }
+      if (chartCv) chartCv.classList.remove('hide');
+      if (emptyBox) emptyBox.classList.add('hide');
 
       // LOCK signal engine to consistent 15m sigCandles so zooming chart NEVER flips CE/PE!
       const sigSource = (dd.sigCandles && dd.sigCandles.length >= 25) ? dd.sigCandles : dd.candles;
@@ -1998,9 +2150,9 @@
       const nAdj = Math.round(clamp(newsMoodScore / 25, -3, 3));
       const adjConf = an.sig === 'WAIT' ? an.conf : clamp(an.conf + (an.sig === 'CE' ? nAdj : -nAdj), 50, 74);
       const sb = document.getElementById('sig-badge');
-      sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.regime}`;
-      sb.className = `badge ${an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
-      renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
+      const sigPrefix = dd.status === 'delayed' ? 'DELAYED · ' : '';
+      sb.textContent = an.sig === 'CE' ? `${sigPrefix}CE · ${adjConf}%` : an.sig === 'PE' ? `${sigPrefix}PE · ${adjConf}%` : `${sigPrefix}WAIT · ${an.regime}`;
+      sb.className = `badge ${dd.status==='delayed'?'b-amber':an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
       const btTag = an.btTotal >= 5 ? ` · ${an.btPct}% WR · PF ${an.bestStat.pf}` : '';
       document.getElementById('sig-sub').textContent = `${an.bestLabel}${btTag} · ${getTf(deskTf).lbl}`;
 
@@ -2148,6 +2300,11 @@
       }
       const dd = deskData[selDesk.id];
       const sigSource = (dd.sigCandles && dd.sigCandles.length >= 25) ? dd.sigCandles : dd.candles;
+      if (!sigSource || sigSource.length < 15) {
+        if (box) box.innerHTML = `<div class="down" style="font-size:12px;">Cannot run AI Brief while ${esc(selDesk.short)} is offline (no real candles loaded). Tap Retry first.</div>`;
+        toast('Load live candles first');
+        return;
+      }
       const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec, selDesk.id);
       if (btn) btn.textContent = 'Analyzing...';
       if (box) box.innerHTML = `<div class="muted-note" style="font-size:12px;">Searching breaking macro/micro news + reading ${esc(selDesk.name)} structure…</div>`;
@@ -2258,12 +2415,20 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
       const badge = document.getElementById('news-mood-badge');
       if (!chips || !box || !badge) return;
       chips.innerHTML = ['ALL','MACRO','MICRO'].map(f => `<button class="chip ${f===newsFilter?'active':''}" onclick="setNewsFilter('${f}')">${f}</button>`).join('');
-      badge.textContent = newsItems.length ? `${newsMoodScore>=15?'BULLISH':newsMoodScore<=-15?'BEARISH':'NEUTRAL'} ${newsMoodScore>0?'+':''}${newsMoodScore}` : 'LOADING';
-      badge.className = `badge ${newsMoodScore>=15?'b-green':newsMoodScore<=-15?'b-red':'b-muted'}`;
+      if (newsItems.length) {
+        badge.textContent = `${newsMoodScore>=15?'BULLISH':newsMoodScore<=-15?'BEARISH':'NEUTRAL'} ${newsMoodScore>0?'+':''}${newsMoodScore}`;
+        badge.className = `badge ${newsMoodScore>=15?'b-green':newsMoodScore<=-15?'b-red':'b-muted'}`;
+      } else {
+        badge.textContent = newsStatus.state === 'offline' ? 'OFFLINE' : 'LOADING';
+        badge.className = 'badge b-muted';
+      }
 
       const shown = newsItems.filter(n => newsFilter === 'ALL' || n.kind === newsFilter).slice(0, 6);
       if (!shown.length) {
-        box.innerHTML = `<div class="muted-note" style="font-size:12px;">Tap ↻ to fetch live ET Markets, India Macro &amp; Global RSS headlines.</div>`;
+        const msg = newsStatus.err
+          ? `<div class="down" style="font-size:11.5px;line-height:1.4;">${esc(newsStatus.err)}</div>`
+          : `<div class="muted-note" style="font-size:12px;">Tap ↻ to fetch live ET Markets, India Macro &amp; Global RSS headlines.</div>`;
+        box.innerHTML = msg;
         return;
       }
       box.innerHTML = shown.map(n => {
@@ -2276,7 +2441,7 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
             <span class="badge ${sc}" style="padding:1px 6px;font-size:10px;">${n.reaction}</span>
           </div>
         </div>`;
-      }).join('') + (newsUpdatedAt ? `<div style="font-size:10px;color:var(--dim);margin-top:4px;">Live RSS updated ${newsUpdatedAt} · Zero API keys</div>` : '');
+      }).join('') + (newsUpdatedAt ? `<div style="font-size:10px;color:var(--dim);margin-top:4px;">LIVE RSS · ${newsStatus.okCount}/${NEWS_FEEDS.length} feeds · updated ${newsUpdatedAt}</div>` : '');
     }
 
     window.refreshLiveNews = async (manual=false) => {
@@ -2287,12 +2452,16 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
       }));
       const merged = [];
       const seen = new Set();
-      results.forEach(r => {
+      let okCount = 0, lastErr = '';
+      results.forEach((r, idx) => {
         if (r.status === 'fulfilled') {
+          if (r.value.length) okCount++;
           r.value.forEach(item => {
             const k = item.title.toLowerCase().slice(0, 40);
             if (!seen.has(k)) { seen.add(k); merged.push(item); }
           });
+        } else {
+          lastErr = friendlyNetErr(r.reason, NEWS_FEEDS[idx].src);
         }
       });
       if (merged.length) {
@@ -2301,10 +2470,13 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
         const total = newsItems.reduce((s, x) => s + x.score * (x.kind === 'MACRO' ? 1.5 : 1), 0);
         newsMoodScore = Math.round(clamp((total / Math.max(1, newsItems.length)) * 100, -100, 100));
         newsUpdatedAt = new Date().toTimeString().slice(0, 5);
+        newsStatus = { state: 'live', err: '', okCount };
         renderDesk();
-        if (manual) toast(`Loaded ${newsItems.length} live headlines`);
-      } else if (manual) {
-        toast('News RSS unreachable — check internet');
+        if (manual) toast(`Loaded ${newsItems.length} live headlines (${okCount}/${NEWS_FEEDS.length} feeds)`);
+      } else {
+        newsStatus = { state: 'offline', err: lastErr || 'All RSS feeds failed', okCount: 0 };
+        renderNews();
+        if (manual) toast(newsStatus.err);
       }
     };
 
@@ -2493,11 +2665,11 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
         };
       } else {
         const dd = deskData[selDesk.id];
-        const sigSource = (dd.sigCandles && dd.sigCandles.length >= 12) ? dd.sigCandles : dd.candles;
-        const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
+        const sigSource = (dd.sigCandles && dd.sigCandles.length >= 12) ? dd.sigCandles : (dd.candles || []);
+        const atr = sigSource.length >= 12 ? analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec, selDesk.id).atr : dd.last * 0.012;
         ordCtx = {
           mode:'DESK', id:selDesk.id, sym:selDesk.id, name:selDesk.name,
-          price:dd.last, cur:selDesk.cur, dec:selDesk.dec, step:selDesk.step, atr:an.atr,
+          price:dd.last, cur:selDesk.cur, dec:selDesk.dec, step:selDesk.step, atr,
           side, strikeKind:'ATM', capital:25000, qty:1, isOpen: marketInfo(selDesk.cat).open
         };
       }
@@ -2720,8 +2892,13 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
         } else if (!silent) {
           toast('NSE master is up to date');
         }
-      } catch {
-        if (!silent) toast('NSE sync blocked — use Live Yahoo Search');
+      } catch (e) {
+        if (!silent) {
+          const msg = friendlyNetErr(e, 'NSE CSV');
+          const sc = document.getElementById('stock-count');
+          if (sc) sc.textContent = msg;
+          toast(msg);
+        }
       }
     };
 
@@ -2789,9 +2966,9 @@ Search the latest breaking news/events impacting ${selDesk.name} right now. Retu
       detailQuote = {
         price: vf.price || null, chg: vf.chg || 0, chgPct: vf.chgPct || 0,
         open: vf.open, prev: vf.prev, low: vf.low, high: vf.high,
-        l52: vf.l52, h52: vf.h52, vol: vf.vol, vwap: vf.vwap, cur, src: vf.src || 'LOADING...'
+        l52: vf.l52, h52: vf.h52, vol: vf.vol, vwap: vf.vwap, cur, src: vf.src ? `REF ${vf.src}` : 'LOADING...'
       };
-      detailCandles = (vf.price || cached.price) ? buildFlatHistory(vf.price || cached.price, 36, Math.max(0.5, (vf.price || 100) * 0.008), vf.chgPct || 0) : [];
+      detailCandles = [];
       setDetailTab('overview');
       paintDetail(sym, meta, vf, cached);
 
@@ -3450,6 +3627,8 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
 
     window.refreshLiveIpoNews = async (manual=false) => {
       if (manual) toast('Fetching live Mainboard IPO feed...');
+      const b = document.getElementById('ipo-rss-badge');
+      const box = document.getElementById('ipo-rss-list');
       try {
         const xml = await httpGet('https://news.google.com/rss/search?q=India+mainboard+IPO+open+OR+upcoming+OR+GMP+OR+subscription&hl=en-IN&gl=IN&ceid=IN:en');
         const doc = new DOMParser().parseFromString(xml, 'text/xml');
@@ -3458,10 +3637,16 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
           title: (it.querySelector('title')?.textContent || '').replace(/\s+-\s+[^-]+$/, '').trim(),
           ts: Date.parse(it.querySelector('pubDate')?.textContent || '') || Date.now(),
         })).filter(x => x.title.length > 8);
+        ipoRssStatus = { state: ipoRssItems.length ? 'live' : 'offline', err: ipoRssItems.length ? '' : 'RSS returned 0 items' };
+        if (b) { b.textContent = ipoRssItems.length ? 'LIVE RSS' : 'EMPTY'; b.className = `badge ${ipoRssItems.length?'b-green':'b-amber'}`; }
         renderIpoRss();
         if (manual) toast(ipoRssItems.length ? `Loaded ${ipoRssItems.length} live IPO updates` : 'No IPO headlines found');
-      } catch {
-        if (manual) toast('IPO RSS unavailable — check internet / APK');
+      } catch (e) {
+        const msg = friendlyNetErr(e, 'IPO RSS');
+        ipoRssStatus = { state: 'offline', err: msg };
+        if (b) { b.textContent = 'OFFLINE'; b.className = 'badge b-red'; }
+        if (box && !ipoRssItems.length) box.innerHTML = `<div class="down" style="font-size:11.5px;line-height:1.4;">${esc(msg)}</div>`;
+        if (manual) toast(msg);
       }
     };
 
@@ -3625,6 +3810,40 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       } catch (e) {
         out.innerHTML = `<span class="down"><strong>✗ Failed:</strong> ${esc(e?.message || e)}</span>`;
       }
+    };
+    window.testAllFeeds = async () => {
+      const out = document.getElementById('feed-diag-out');
+      const btn = document.getElementById('diag-btn');
+      if (!out) return;
+      if (btn) btn.textContent = 'Testing...';
+      out.innerHTML = `<div style="color:var(--muted);">Testing 8 live feeds from this device…</div>`;
+      const checks = [
+        ['Yahoo Chart (^NSEI)', () => httpGet('https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?interval=15m&range=5d')],
+        ['Yahoo Search', () => httpGet('https://query1.finance.yahoo.com/v1/finance/search?q=RELIANCE&quotesCount=3&newsCount=0')],
+        ['Binance Vision (CORS:*)', () => httpGet('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=15m&limit=5')],
+        ['NSE EQUITY_L.csv', () => httpGet('https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv')],
+        ['ET Markets RSS', () => httpGet('https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms')],
+        ['Google Macro RSS', () => httpGet('https://news.google.com/rss/search?q=NIFTY+OR+RBI&hl=en-IN&gl=IN&ceid=IN:en')],
+        ['Yahoo News RSS', () => httpGet('https://feeds.finance.yahoo.com/rss/2.0/headline?s=BTC-USD,ETH-USD&region=US&lang=en-US')],
+        ['Google IPO RSS', () => httpGet('https://news.google.com/rss/search?q=India+mainboard+IPO&hl=en-IN&gl=IN&ceid=IN:en')],
+      ];
+      const rows = await Promise.all(checks.map(async ([name, fn]) => {
+        const t0 = Date.now();
+        try {
+          const resp = await fn();
+          return [true, name, `${Date.now()-t0}ms · ${String(resp||'').length}B`];
+        } catch (e) {
+          return [false, name, friendlyNetErr(e, name).replace(name + ': ', '')];
+        }
+      }));
+      const mode = (window.GeckoNet && typeof window.GeckoNet.getAsync === 'function') ? 'Android Native Bridge' : 'Web Browser (CORS applies)';
+      out.innerHTML = `<div style="font-size:10.5px;color:var(--dim);margin-bottom:6px;">Runtime: <strong>${mode}</strong></div>` +
+        `<div style="display:grid;gap:4px;">` + rows.map(([ok, n, msg]) =>
+          `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:5px 8px;border-radius:7px;background:var(--surface-2);border:1px solid ${ok?'var(--green-bd)':'var(--red-bd)'};font-size:11px;">` +
+          `<span style="font-weight:600;color:var(--text);flex-shrink:0;">${ok?'✓':'✗'} ${esc(n)}</span>` +
+          `<span class="mono ${ok?'up':'down'}" style="text-align:right;font-size:10px;line-height:1.3;">${esc(msg)}</span></div>`
+        ).join('') + `</div>`;
+      if (btn) btn.textContent = 'Test All Feeds';
     };
     window.savePrefs = () => { prefs={auto:document.getElementById('sw-auto').checked,replay:document.getElementById('sw-replay').checked,lockSec:Number(document.getElementById('sel-lock').value)||180}; save('gt_prefs',prefs); toast('Saved'); renderDesk(); };
     window.resetAll = () => { document.getElementById('reset-sheet').classList.add('open'); };

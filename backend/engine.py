@@ -100,6 +100,26 @@ class GeckoEngine:
         asset = ASSET_MAP[asset_id]
         macro = self.news.compute_macro_score(asset)
         candles = self.market.candles[asset_id]
+        mode = self.market.feed_mode[asset_id]
+        err = self.market.last_error[asset_id]
+        if not candles:
+            return {
+                "asset": asset,
+                "feed_mode": mode,
+                "last_error": err,
+                "last": 0.0,
+                "change_pct": 0.0,
+                "signal": "WAIT",
+                "grade": "OFFLINE",
+                "confidence": 0,
+                "atm_strike": 0,
+                "micro_score": 0.0,
+                "macro_score": macro["score"],
+                "candles": [],
+                "macro": macro,
+                "micro": {"rsi": None, "adx": None, "atr": 0.0, "supertrend_dir": "OFFLINE", "trend_score": 0, "momentum_score": 0, "mtf_score": 0, "flow_score": 0, "trend_quality": "OFFLINE", "taker_buy_pct": 0, "pivots": {"P": 0}, "support": 0, "resistance": 0, "vwap": 0, "fib": {"0.618": 0}},
+                "outlook": {"headline": err or "Offline — waiting for live data", "vol_regime": "OFFLINE", "macro_regime": macro["regime"], "invalidation": "Retry live feed"},
+            }
         flow = self.market.flow_ratio[asset_id]
         result = compute_micro_and_outlook(
             candles=candles,
@@ -113,7 +133,8 @@ class GeckoEngine:
         chg_pct = ((result["last"] - sess_open) / sess_open) * 100.0 if sess_open else 0.0
         return {
             "asset": asset,
-            "feed_mode": self.market.feed_mode[asset_id],
+            "feed_mode": mode,
+            "last_error": err,
             "change_pct": round(chg_pct, 2),
             "candles": candles[-70:],
             "macro": macro,
@@ -132,6 +153,7 @@ class GeckoEngine:
                 "cur": a["cur"],
                 "dec": a["dec"],
                 "feed_mode": res["feed_mode"],
+                "last_error": res.get("last_error"),
                 "last": res["last"],
                 "change_pct": res["change_pct"],
                 "signal": res["signal"],
@@ -149,9 +171,12 @@ class GeckoEngine:
         return rows
 
     def enter_position(self, asset_id: str, side: str, source: str = "AI Auto") -> Dict[str, Any]:
+        a = self.analyze_asset(asset_id)
+        if not a.get("candles") or a["last"] <= 0:
+            self.log("SKIP", f"Skipped {asset_id} {side}: feed offline ({a.get('last_error') or 'no live candles'})")
+            return {}
         if self.open_pos is not None:
             self.exit_position("Flip")
-        a = self.analyze_asset(asset_id)
         asset = a["asset"]
         entry = a["last"]
         risk_unit = max(a["micro"]["atr"] * 1.45, entry * 0.0025)
@@ -191,7 +216,11 @@ class GeckoEngine:
         if self.open_pos is None:
             return None
         pos = self.open_pos
-        cur_price = self.market.candles[pos["asset_id"]][-1]["c"]
+        cs = self.market.candles[pos["asset_id"]]
+        if not cs:
+            self.log("SKIP", f"Cannot price exit for {pos['asset_id']} while offline")
+            return None
+        cur_price = cs[-1]["c"]
         move_pct = (cur_price - pos["entry"]) / pos["entry"] if pos["entry"] else 0.0
         direction = 1.0 if pos["side"] == "CE" else -1.0
         pnl = pos["notional"] * move_pct * direction * 6.0
@@ -224,17 +253,13 @@ class GeckoEngine:
         self.cycle_count += 1
         await self.news.refresh_if_stale(ttl_sec=180)
 
-        # Refresh selected asset + rotate through one other asset per cycle to stay fast & gentle on public APIs
         other_idx = self.cycle_count % len(ASSETS)
         targets = {self.selected_asset_id, ASSETS[other_idx]["id"]}
         for aid in targets:
             await self.market.refresh_asset(aid, interval=self.timeframe)
-        for a in ASSETS:
-            if a["id"] not in targets:
-                self.market._step_synthetic(a) if self.market.feed_mode[a["id"]] == "simulated" else None
 
-        # Manage open position
-        if self.open_pos is not None:
+        # Manage open position (skip pricing if asset has no real candles yet)
+        if self.open_pos is not None and self.market.candles[self.open_pos["asset_id"]]:
             pos = self.open_pos
             asset = ASSET_MAP[pos["asset_id"]]
             cur_price = self.market.candles[pos["asset_id"]][-1]["c"]
