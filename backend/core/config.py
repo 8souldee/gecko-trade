@@ -39,7 +39,7 @@ DEFAULT_PROXY_HOSTS: FrozenSet[str] = frozenset({
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Gecko Trade API"
-    version: str = "9.4.0-p2"
+    version: str = "9.5.0-p3"
     env: str = field(default_factory=lambda: os.getenv("GECKO_ENV", "dev").strip().lower())
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").strip().upper())
     api_key: str = field(default_factory=lambda: os.getenv("GECKO_API_KEY", "").strip())

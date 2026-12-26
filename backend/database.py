@@ -1,8 +1,9 @@
 """
-Gecko Trade — Built-in SQLite Persistent Storage (Schema v2).
+Gecko Trade — Built-in SQLite Persistent Storage (Schema v3).
 Zero extra setup, zero cost. Enables WAL mode, foreign keys, busy timeout,
 and stores trades, equity curve, journal, alerts, kv_state, cached real candles,
-deduplicated 24h news items, signal logs, and open paper positions.
+deduplicated 24h news items (with real pub_ts & event flags), signal logs,
+open paper positions, Hive Mind agent vote logs, and out-of-sample weight audits.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 from core.config import get_settings
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DB_PATH = Path(__file__).resolve().parent / "data" / "gecko_trade.db"
 
 
@@ -47,6 +48,11 @@ class GeckoDatabase:
             raise
         finally:
             conn.close()
+
+    def _ensure_column(self, conn: sqlite3.Connection, table: str, col: str, ddl: str) -> None:
+        cols = {str(r["name"]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if col not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
     def _init_schema(self) -> None:
         with self._conn() as conn:
@@ -116,7 +122,12 @@ class GeckoDatabase:
                     impact TEXT NOT NULL,
                     source TEXT NOT NULL,
                     fetched_ts REAL NOT NULL,
-                    time_label TEXT NOT NULL
+                    time_label TEXT NOT NULL,
+                    pub_ts REAL,
+                    event_flags_json TEXT DEFAULT '[]',
+                    assets_json TEXT DEFAULT '[]',
+                    direction TEXT DEFAULT 'NEUTRAL',
+                    strength REAL DEFAULT 0.0
                 );
                 CREATE INDEX IF NOT EXISTS idx_news_fetched
                     ON news_items (fetched_ts DESC);
@@ -147,8 +158,54 @@ class GeckoDatabase:
                     payload_json TEXT NOT NULL,
                     updated_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS agent_votes_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts REAL NOT NULL,
+                    candle_ts_ms INTEGER NOT NULL,
+                    asset_id TEXT NOT NULL,
+                    timeframe TEXT NOT NULL,
+                    price REAL NOT NULL,
+                    chart_score REAL NOT NULL,
+                    news_score REAL NOT NULL,
+                    macro_score REAL NOT NULL,
+                    risk_vetoed INTEGER NOT NULL,
+                    chart_trust REAL NOT NULL,
+                    news_trust REAL NOT NULL,
+                    macro_trust REAL NOT NULL,
+                    judge_signal TEXT NOT NULL,
+                    judge_score REAL NOT NULL,
+                    composite_trust REAL NOT NULL,
+                    outcome_known INTEGER NOT NULL DEFAULT 0,
+                    outcome_ts_ms INTEGER,
+                    outcome_price REAL,
+                    outcome_ret_pct REAL,
+                    votes_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_agent_votes_asset_ts
+                    ON agent_votes_log (asset_id, ts ASC);
+                CREATE INDEX IF NOT EXISTS idx_agent_votes_outcome
+                    ON agent_votes_log (outcome_known, asset_id, candle_ts_ms ASC);
+                CREATE TABLE IF NOT EXISTS weight_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts REAL NOT NULL,
+                    applied INTEGER NOT NULL,
+                    source TEXT NOT NULL,
+                    train_n INTEGER NOT NULL,
+                    oos_n INTEGER NOT NULL,
+                    oos_baseline_acc REAL,
+                    oos_candidate_acc REAL,
+                    news_helps INTEGER NOT NULL DEFAULT 0,
+                    weights_json TEXT NOT NULL,
+                    reason TEXT NOT NULL
+                );
                 """
             )
+            # Safe forward migration for existing v2 SQLite files
+            self._ensure_column(conn, "news_items", "pub_ts", "REAL")
+            self._ensure_column(conn, "news_items", "event_flags_json", "TEXT DEFAULT '[]'")
+            self._ensure_column(conn, "news_items", "assets_json", "TEXT DEFAULT '[]'")
+            self._ensure_column(conn, "news_items", "direction", "TEXT DEFAULT 'NEUTRAL'")
+            self._ensure_column(conn, "news_items", "strength", "REAL DEFAULT 0.0")
             conn.execute(
                 "INSERT INTO schema_meta (id, version, updated_at) VALUES (1, ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at",
@@ -297,7 +354,7 @@ class GeckoDatabase:
                 """,
                 (asset_id, interval, limit),
             ).fetchall()
-        out = [
+        return [
             {
                 "t": int(r["ts_ms"]),
                 "o": float(r["o"]),
@@ -309,7 +366,6 @@ class GeckoDatabase:
             }
             for r in reversed(rows)
         ]
-        return out
 
     def upsert_news_items(self, items: List[Dict[str, Any]]) -> int:
         if not items:
@@ -322,12 +378,15 @@ class GeckoDatabase:
                 if not text:
                     continue
                 country = (item.get("country") or "GLOBAL").upper()
-                hid = news_hash_id(text, country)
+                hid = item.get("hash_id") or news_hash_id(text, country)
+                fetched_ts = float(item.get("fetched_ts") or now_ts)
+                pub_ts = float(item["pub_ts"]) if item.get("pub_ts") is not None else fetched_ts
                 cur = conn.execute(
                     """
                     INSERT OR IGNORE INTO news_items
-                    (hash_id, text, country, tags_json, score, impact, source, fetched_ts, time_label)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (hash_id, text, country, tags_json, score, impact, source, fetched_ts, time_label,
+                     pub_ts, event_flags_json, assets_json, direction, strength)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         hid,
@@ -337,26 +396,31 @@ class GeckoDatabase:
                         float(item.get("score") or 0.0),
                         str(item.get("impact") or "MED"),
                         str(item.get("source") or "live-rss"),
-                        float(item.get("fetched_ts") or now_ts),
+                        fetched_ts,
                         str(item.get("time") or ""),
+                        pub_ts,
+                        json.dumps(item.get("event_flags") or []),
+                        json.dumps(item.get("assets_affected") or []),
+                        str(item.get("direction") or "NEUTRAL"),
+                        float(item.get("strength") or 0.0),
                     ),
                 )
                 if cur.rowcount:
                     inserted += 1
-            # Prune items older than 72h to keep SQLite compact
             cutoff = now_ts - 72 * 3600
-            conn.execute("DELETE FROM news_items WHERE fetched_ts < ?", (cutoff,))
+            conn.execute("DELETE FROM news_items WHERE COALESCE(pub_ts, fetched_ts) < ?", (cutoff,))
         return inserted
 
-    def load_recent_news(self, max_age_sec: int = 86400, limit: int = 80) -> List[Dict[str, Any]]:
+    def load_recent_news(self, max_age_sec: int = 86400, limit: int = 120) -> List[Dict[str, Any]]:
         cutoff = time.time() - max_age_sec
         with self._conn() as conn:
             rows = conn.execute(
                 """
-                SELECT hash_id, text, country, tags_json, score, impact, source, fetched_ts, time_label
+                SELECT hash_id, text, country, tags_json, score, impact, source, fetched_ts, time_label,
+                       pub_ts, event_flags_json, assets_json, direction, strength
                 FROM news_items
-                WHERE fetched_ts >= ?
-                ORDER BY fetched_ts DESC LIMIT ?
+                WHERE COALESCE(pub_ts, fetched_ts) >= ?
+                ORDER BY COALESCE(pub_ts, fetched_ts) DESC LIMIT ?
                 """,
                 (cutoff, limit),
             ).fetchall()
@@ -366,6 +430,14 @@ class GeckoDatabase:
                 tags = json.loads(r["tags_json"])
             except Exception:
                 tags = []
+            try:
+                event_flags = json.loads(r["event_flags_json"] or "[]")
+            except Exception:
+                event_flags = []
+            try:
+                assets = json.loads(r["assets_json"] or "[]")
+            except Exception:
+                assets = []
             out.append({
                 "hash_id": r["hash_id"],
                 "text": r["text"],
@@ -375,7 +447,12 @@ class GeckoDatabase:
                 "impact": r["impact"],
                 "source": r["source"],
                 "fetched_ts": float(r["fetched_ts"]),
+                "pub_ts": float(r["pub_ts"]) if r["pub_ts"] is not None else float(r["fetched_ts"]),
                 "time": r["time_label"],
+                "event_flags": event_flags,
+                "assets_affected": assets,
+                "direction": r["direction"] or "NEUTRAL",
+                "strength": float(r["strength"] or 0.0),
             })
         return out
 
@@ -417,6 +494,146 @@ class GeckoDatabase:
                 "DELETE FROM signal_log WHERE id NOT IN ("
                 "SELECT id FROM signal_log ORDER BY id DESC LIMIT 2000)"
             )
+
+    def log_agent_votes(
+        self,
+        *,
+        asset_id: str,
+        timeframe: str,
+        candle_ts_ms: int,
+        price: float,
+        hive_result: Dict[str, Any],
+        ts: Optional[float] = None,
+    ) -> int:
+        votes_by_name = {v["agent"]: v for v in hive_result.get("votes", [])}
+        cv = votes_by_name.get("chart", {})
+        nv = votes_by_name.get("news", {})
+        mv = votes_by_name.get("macro", {})
+        rv = votes_by_name.get("risk", {})
+        now_ts = float(ts if ts is not None else time.time())
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO agent_votes_log
+                (ts, candle_ts_ms, asset_id, timeframe, price,
+                 chart_score, news_score, macro_score, risk_vetoed,
+                 chart_trust, news_trust, macro_trust,
+                 judge_signal, judge_score, composite_trust, votes_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now_ts,
+                    int(candle_ts_ms),
+                    asset_id,
+                    timeframe,
+                    float(price),
+                    float(cv.get("signed_score") or 0.0),
+                    float(nv.get("signed_score") or 0.0),
+                    float(mv.get("signed_score") or 0.0),
+                    1 if rv.get("direction") == "VETO" else 0,
+                    float(cv.get("trust") or 0.0),
+                    float(nv.get("trust") or 0.0),
+                    float(mv.get("trust") or 0.0),
+                    str(hive_result.get("signal") or "WAIT"),
+                    float(hive_result.get("net_score") or 0.0),
+                    float(hive_result.get("composite_trust") or 0.0),
+                    json.dumps(hive_result.get("votes") or []),
+                ),
+            )
+            conn.execute(
+                "DELETE FROM agent_votes_log WHERE id NOT IN ("
+                "SELECT id FROM agent_votes_log ORDER BY id DESC LIMIT 3000)"
+            )
+            return int(cur.lastrowid or 0)
+
+    def load_unresolved_votes(self, asset_id: Optional[str] = None, limit: int = 200) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            if asset_id:
+                rows = conn.execute(
+                    "SELECT * FROM agent_votes_log WHERE outcome_known = 0 AND asset_id = ? ORDER BY candle_ts_ms ASC LIMIT ?",
+                    (asset_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM agent_votes_log WHERE outcome_known = 0 ORDER BY candle_ts_ms ASC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def resolve_vote_outcome(self, vote_id: int, outcome_ts_ms: int, outcome_price: float, outcome_ret_pct: float) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                UPDATE agent_votes_log
+                SET outcome_known = 1, outcome_ts_ms = ?, outcome_price = ?, outcome_ret_pct = ?
+                WHERE id = ? AND outcome_known = 0
+                """,
+                (int(outcome_ts_ms), float(outcome_price), float(outcome_ret_pct), int(vote_id)),
+            )
+
+    def load_resolved_votes(self, limit: int = 1000) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM agent_votes_log WHERE outcome_known = 1 ORDER BY ts ASC, id ASC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def record_weight_audit(
+        self,
+        *,
+        applied: bool,
+        source: str,
+        train_n: int,
+        oos_n: int,
+        oos_baseline_acc: Optional[float],
+        oos_candidate_acc: Optional[float],
+        news_helps: bool,
+        weights: Dict[str, float],
+        reason: str,
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO weight_history
+                (ts, applied, source, train_n, oos_n, oos_baseline_acc, oos_candidate_acc, news_helps, weights_json, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    time.time(),
+                    1 if applied else 0,
+                    source,
+                    int(train_n),
+                    int(oos_n),
+                    float(oos_baseline_acc) if oos_baseline_acc is not None else None,
+                    float(oos_candidate_acc) if oos_candidate_acc is not None else None,
+                    1 if news_helps else 0,
+                    json.dumps(weights),
+                    reason[:400],
+                ),
+            )
+            conn.execute(
+                "DELETE FROM weight_history WHERE id NOT IN ("
+                "SELECT id FROM weight_history ORDER BY id DESC LIMIT 200)"
+            )
+
+    def load_weight_history(self, limit: int = 20) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM weight_history ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["weights"] = json.loads(d.pop("weights_json"))
+            except Exception:
+                d["weights"] = {}
+            d["applied"] = bool(d["applied"])
+            d["news_helps"] = bool(d["news_helps"])
+            out.append(d)
+        return out
 
     def save_open_position(self, pos: Optional[Dict[str, Any]]) -> None:
         with self._conn() as conn:
@@ -463,8 +680,13 @@ class GeckoDatabase:
     def stats(self) -> Dict[str, Any]:
         with self._conn() as conn:
             ver_row = conn.execute("SELECT version FROM schema_meta WHERE id = 1").fetchone()
-            tables = ("trades", "equity_points", "journal", "alerts", "candles_cache", "news_items", "signal_log", "positions")
+            tables = (
+                "trades", "equity_points", "journal", "alerts",
+                "candles_cache", "news_items", "signal_log", "positions",
+                "agent_votes_log", "weight_history",
+            )
             counts = {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in tables}
+            resolved = int(conn.execute("SELECT COUNT(*) FROM agent_votes_log WHERE outcome_known = 1").fetchone()[0])
         return {
             "engine": "sqlite3",
             "db_file": str(self.db_path.name),
@@ -478,6 +700,9 @@ class GeckoDatabase:
             "news_items": counts["news_items"],
             "signal_logs": counts["signal_log"],
             "open_positions": counts["positions"],
+            "agent_votes_logged": counts["agent_votes_log"],
+            "agent_votes_resolved": resolved,
+            "weight_audits": counts["weight_history"],
         }
 
     def clear_all(self) -> None:

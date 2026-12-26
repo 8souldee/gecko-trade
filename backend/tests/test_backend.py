@@ -165,7 +165,7 @@ class TestDatabaseV2(unittest.TestCase):
 
     def test_wal_schema_and_helpers(self):
         st = self.db.stats()
-        self.assertEqual(st["schema_version"], 2)
+        self.assertEqual(st["schema_version"], 3)
         self.assertEqual(st["journal_mode"], "wal")
 
         # Candles cache upsert + load
@@ -286,7 +286,7 @@ class TestSecurityAndProxyRoutes(unittest.TestCase):
         r_h = self.client.get("/api/health")
         self.assertEqual(r_h.status_code, 200)
         self.assertNotIn("top-secret-gecko-token", r_h.text)
-        self.assertEqual(r_h.json()["database"]["schema_version"], 2)
+        self.assertEqual(r_h.json()["database"]["schema_version"], 3)
         self.assertEqual(r_h.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(r_h.headers["X-Frame-Options"], "DENY")
         self.assertEqual(r_h.headers["Cache-Control"], "no-store, max-age=0")

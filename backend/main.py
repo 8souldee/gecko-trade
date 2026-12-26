@@ -124,6 +124,7 @@ def _health_snapshot() -> Dict[str, Any]:
         "gemini_enabled": bool(cfg.gemini_api_key),
         "angel_configured": engine.angel.configured,
         "angel": engine.angel.status(),
+        "hive_weights": engine.hive_weights.summary(),
     }
 
 
@@ -200,6 +201,60 @@ async def analyze(asset_id: str):
     if aid not in ASSET_MAP:
         raise HTTPException(status_code=404, detail="Unknown asset id")
     return engine.analyze_asset(aid)
+
+
+@app.get("/api/hive/weights/status")
+async def hive_weights_status():
+    return {
+        **engine.hive_weights.summary(),
+        "db_votes": engine.db.stats(),
+        "history": engine.db.load_weight_history(limit=20),
+    }
+
+
+@app.post("/api/hive/weights/evaluate")
+async def hive_weights_evaluate():
+    from hive.weight_optimizer import resolve_pending_outcomes
+    resolved_now = resolve_pending_outcomes(engine.db, engine.market.candles, horizon_candles=4)
+    summary = engine.hive_weights.evaluate_and_maybe_update()
+    return {
+        "resolved_now": resolved_now,
+        **summary,
+        "history": engine.db.load_weight_history(limit=10),
+    }
+
+
+@app.get("/api/hive/{asset_id}")
+async def hive_asset(asset_id: str):
+    aid = validate_symbol(asset_id)
+    if aid not in ASSET_MAP:
+        raise HTTPException(status_code=404, detail="Unknown asset id")
+    res = engine.analyze_asset(aid)
+    return {
+        "asset": res["asset"],
+        "last": res["last"],
+        "feed_mode": res["feed_mode"],
+        "hive_mind": res["hive_mind"],
+        "weights": engine.hive_weights.summary(),
+    }
+
+
+@app.get("/api/news/24h")
+async def get_news_24h():
+    items = engine.news.get_24h_items()
+    return {
+        "count": len(items),
+        "live_rss_ok": engine.news.live_rss_ok,
+        "last_error": engine.news.last_error,
+        "sources": engine.news.source_status,
+        "half_life_hours": 6.0,
+        "items": items[:50],
+        "off_app_collection_note": (
+            "Free options when app is closed: (1) GitHub Actions scheduled cron (free public repo, runs every 15-60m, "
+            "no server sleep, but not exact real-time); (2) Render Free sleeps after 15m idle so it only collects while awake; "
+            "(3) Oracle Cloud Always Free VM runs 24/7 with persistent SQLite."
+        ),
+    }
 
 
 class SelectReq(BaseModel):

@@ -19,14 +19,29 @@ async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
     macro = analysis["macro"]
     api_key = get_settings().gemini_api_key
 
-    # Deterministic baseline brief
+    hive = analysis.get("hive_mind") or {}
+    hive_votes = hive.get("votes") or []
+    vote_line = (
+        "Hive Mind Votes: "
+        + " | ".join(
+            f"{v['agent'].upper()} {v['direction']} ({v['signed_score']:+.0f}, trust {int(v['trust']*100)}%)"
+            for v in hive_votes
+        )
+        if hive_votes
+        else f"Setup: {analysis['signal']} ({analysis['grade']} grade, {analysis['confidence']}% conviction)."
+    )
+
+    # Deterministic baseline brief (works 100% without Gemini)
     bullets: List[str] = [
-        f"Setup: {analysis['signal']} ({analysis['grade']} grade, {analysis['confidence']}% conviction) at ATM {analysis['atm_strike']}.",
+        f"Decision: {hive.get('decision', analysis['signal'])} (trust {hive.get('composite_trust', 0)}%, weights: {hive.get('weights_used', {}).get('source', 'baseline')}).",
+        vote_line,
         f"Micro ({analysis['micro_score']:+.1f}): Supertrend {m['supertrend_dir']}, ADX {m['adx']} ({m['trend_quality']}), RSI {m['rsi']}, Taker Buy {m['taker_buy_pct']}%.",
-        f"Macro ({analysis['macro_score']:+.1f}): {o['macro_regime']} across {macro['news_count']} scoped {asset['country']} headlines.",
+        f"24h News ({analysis['macro_score']:+.1f}): {o['macro_regime']} across {macro['news_count']} deduped {asset['country']} headlines.",
         f"Key Levels: Pivot {asset['cur']}{m['pivots']['P']}, Support {asset['cur']}{m['support']}, Resistance {asset['cur']}{m['resistance']}, Fib 0.618 {asset['cur']}{m['fib']['0.618']}.",
     ]
-    if o.get("conflict"):
+    if hive.get("vetoed"):
+        warning = "RISK VETO: " + "; ".join(hive.get("veto_reasons") or ["WAIT forced"])
+    elif o.get("conflict"):
         warning = f"Micro ({analysis['micro_score']:+.0f}) and Macro ({analysis['macro_score']:+.0f}) disagree — consider smaller position size or waiting for alignment."
     elif m["trend_quality"] == "CHOPPY":
         warning = f"ADX {m['adx']} signals choppy price action — options theta decay risk is higher."
@@ -34,11 +49,12 @@ async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
         warning = "No major Micro/Macro conflict detected. Respect stop-loss and trailing rules."
 
     result = {
-        "source": "gecko-local-brain",
+        "source": "gecko-hive-deterministic",
         "headline": o["headline"],
         "warning": warning,
         "bullets": bullets,
         "next_watch": o["invalidation"],
+        "gemini_used": False,
     }
 
     if not api_key:

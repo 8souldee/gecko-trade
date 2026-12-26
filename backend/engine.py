@@ -5,12 +5,15 @@ max daily loss guard, paper wallet, equity curve, and decision journal.
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from angel_one import AngelOneConnector
 from database import GeckoDatabase
+from hive.judge import evaluate_hive_mind
+from hive.weight_optimizer import HiveWeightManager, resolve_pending_outcomes
 from indicators import compute_micro_and_outlook
 from learner import SelfLearner
 from market_calendar import get_market_status
@@ -23,12 +26,21 @@ def now_hms() -> str:
 
 
 class GeckoEngine:
-    def __init__(self, db_path: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        db_path: Optional[Path] = None,
+        global_indices_fetcher: Optional[Callable[[], Any]] = None,
+    ) -> None:
         self.db = GeckoDatabase(db_path=db_path)
         self.angel = AngelOneConnector()
         self.market = MarketDataStore(db=self.db)
         self.news = MacroNewsManager(db=self.db)
         self.learner = SelfLearner()
+        self.hive_weights = HiveWeightManager(db=self.db)
+        self._global_indices_fetcher = global_indices_fetcher
+        self.global_indices: Optional[Dict[str, Any]] = None
+        self.global_indices_ts: float = 0.0
+        self._last_logged_candle_ts: Dict[str, int] = {}
 
         self.selected_asset_id: str = "BTCUSDT"
         self.timeframe: str = "1m"
@@ -66,7 +78,22 @@ class GeckoEngine:
         self.alerts: List[Dict[str, str]] = self.db.load_alerts(20)
         if self.angel.configured:
             self.angel.connect()
-        self.log("SYS", "Gecko Trade v9.4 Phase 2 booted — SQLite WAL persistence & cached proxy ready.")
+        self.log("SYS", "Gecko Trade v9.5 Phase 3 booted — Hive Mind (4 agents + Judge) & SQLite v3 active.")
+
+    async def refresh_global_indices_if_stale(self, ttl_sec: int = 60) -> None:
+        if self.global_indices and (time.time() - self.global_indices_ts) < ttl_sec:
+            return
+        try:
+            fetcher = self._global_indices_fetcher
+            if fetcher is None:
+                from proxy_routes import fetch_global_indices_live
+                fetcher = fetch_global_indices_live
+            self.global_indices = await fetcher()
+            self.global_indices_ts = time.time()
+        except Exception as exc:
+            if not self.global_indices:
+                self.global_indices = {"status": "offline", "live_count": 0, "total": 11, "indices": [], "error": str(exc)[:120]}
+            self.global_indices_ts = time.time()
 
     def _save_wallet(self) -> None:
         self.db.save_kv(
@@ -97,13 +124,40 @@ class GeckoEngine:
             self.alerts.pop()
         self.db.add_alert(ts, level, asset_name, msg)
 
-    def analyze_asset(self, asset_id: str) -> Dict[str, Any]:
+    def analyze_asset(self, asset_id: str, now_ts: Optional[float] = None) -> Dict[str, Any]:
         asset = ASSET_MAP[asset_id]
         macro = self.news.compute_macro_score(asset)
         candles = self.market.candles[asset_id]
         mode = self.market.feed_mode[asset_id]
         err = self.market.last_error[asset_id]
+        m_status = get_market_status()
+
         if not candles:
+            offline_micro = {
+                "rsi": None, "adx": None, "atr": 0.0, "atr_pct": 0.0,
+                "supertrend_dir": "OFFLINE", "supertrend_flipped": False,
+                "trend_score": 0, "momentum_score": 0, "mtf_score": 0, "flow_score": 0,
+                "trend_quality": "OFFLINE", "taker_buy_pct": 0,
+                "pivots": {"P": 0}, "support": 0, "resistance": 0, "vwap": 0, "fib": {"0.618": 0},
+            }
+            hive = evaluate_hive_mind(
+                asset=asset,
+                candles=[],
+                feed_mode=mode,
+                last_error=err,
+                micro=offline_micro,
+                news_items=self.news.items,
+                live_rss_ok=self.news.live_rss_ok,
+                news_error=self.news.last_error,
+                global_indices=self.global_indices,
+                market_status=m_status,
+                weights=self.hive_weights.weights,
+                weight_source=self.hive_weights.source,
+                oos_samples=self.hive_weights.oos_samples,
+                kill_switch=self.kill_switch,
+                cooldown_left=self.cooldown_left,
+                now_ts=now_ts,
+            )
             return {
                 "asset": asset,
                 "feed_mode": mode,
@@ -111,6 +165,7 @@ class GeckoEngine:
                 "last": 0.0,
                 "change_pct": 0.0,
                 "signal": "WAIT",
+                "raw_chart_signal": "WAIT",
                 "grade": "OFFLINE",
                 "confidence": 0,
                 "atm_strike": 0,
@@ -118,9 +173,11 @@ class GeckoEngine:
                 "macro_score": macro["score"],
                 "candles": [],
                 "macro": macro,
-                "micro": {"rsi": None, "adx": None, "atr": 0.0, "supertrend_dir": "OFFLINE", "supertrend_flipped": False, "trend_score": 0, "momentum_score": 0, "mtf_score": 0, "flow_score": 0, "trend_quality": "OFFLINE", "taker_buy_pct": 0, "pivots": {"P": 0}, "support": 0, "resistance": 0, "vwap": 0, "fib": {"0.618": 0}},
+                "micro": offline_micro,
                 "outlook": {"headline": err or "Offline — waiting for live data", "vol_regime": "OFFLINE", "macro_regime": macro["regime"], "invalidation": "Retry live feed"},
+                "hive_mind": hive,
             }
+
         flow = self.market.flow_ratio[asset_id]
         result = compute_micro_and_outlook(
             candles=candles,
@@ -130,6 +187,38 @@ class GeckoEngine:
             flow_ratio=flow,
             weights=self.learner.weights,
         )
+        hive = evaluate_hive_mind(
+            asset=asset,
+            candles=candles,
+            feed_mode=mode,
+            last_error=err,
+            micro=result["micro"],
+            news_items=self.news.items,
+            live_rss_ok=self.news.live_rss_ok,
+            news_error=self.news.last_error,
+            global_indices=self.global_indices,
+            market_status=m_status,
+            weights=self.hive_weights.weights,
+            weight_source=self.hive_weights.source,
+            oos_samples=self.hive_weights.oos_samples,
+            kill_switch=self.kill_switch,
+            cooldown_left=self.cooldown_left,
+            now_ts=now_ts,
+        )
+        raw_chart_signal = result["signal"]
+        # Judge decision governs live signal; unclamped conviction replaces old 52-74% clamp
+        result["raw_chart_signal"] = raw_chart_signal
+        result["signal"] = hive["signal"]
+        result["confidence"] = int(round(hive["conviction"]))
+        if hive["vetoed"] or hive["signal"] == "WAIT":
+            result["grade"] = "VETO" if hive["vetoed"] else "NO-TRADE"
+        elif hive["conviction"] >= 50 and hive["composite_trust"] >= 70:
+            result["grade"] = "A"
+        elif hive["conviction"] >= 32 and hive["composite_trust"] >= 55:
+            result["grade"] = "B"
+        else:
+            result["grade"] = "C"
+
         sess_open = candles[0]["o"]
         chg_pct = ((result["last"] - sess_open) / sess_open) * 100.0 if sess_open else 0.0
         return {
@@ -139,6 +228,7 @@ class GeckoEngine:
             "change_pct": round(chg_pct, 2),
             "candles": candles[-70:],
             "macro": macro,
+            "hive_mind": hive,
             **result,
         }
 
@@ -146,6 +236,7 @@ class GeckoEngine:
         rows = []
         for a in ASSETS:
             res = self.analyze_asset(a["id"])
+            hive = res.get("hive_mind") or {}
             rows.append({
                 "id": a["id"],
                 "name": a["name"],
@@ -158,6 +249,9 @@ class GeckoEngine:
                 "last": res["last"],
                 "change_pct": res["change_pct"],
                 "signal": res["signal"],
+                "hive_decision": hive.get("decision", "WAIT"),
+                "composite_trust": hive.get("composite_trust", 0.0),
+                "vetoed": bool(hive.get("vetoed", False)),
                 "grade": res["grade"],
                 "atm_strike": res["atm_strike"],
                 "confidence": res["confidence"],
@@ -233,8 +327,7 @@ class GeckoEngine:
             self.losses += 1
             self.cooldown_left = int(self.config["cooldown_cycles"])
 
-        learn_note = self.learner.learn_from_trade(pos["side"], pnl, pos.get("entry_factors", {}))
-        self.log("LEARN", learn_note)
+        self.log("LEARN", "Trade recorded — Hive Mind weights update ONLY from >=30 logged out-of-sample outcomes.")
 
         trade = {
             "time": now_hms(),
@@ -255,11 +348,15 @@ class GeckoEngine:
     async def step(self) -> Dict[str, Any]:
         self.cycle_count += 1
         await self.news.refresh_if_stale(ttl_sec=180)
+        await self.refresh_global_indices_if_stale(ttl_sec=60)
 
         other_idx = self.cycle_count % len(ASSETS)
         targets = {self.selected_asset_id, ASSETS[other_idx]["id"]}
         for aid in targets:
             await self.market.refresh_asset(aid, interval=self.timeframe)
+
+        # Resolve previously logged Hive votes strictly using future candles (zero look-ahead)
+        resolve_pending_outcomes(self.db, self.market.candles, horizon_candles=4)
 
         # Manage open position (skip pricing if asset has no real candles yet)
         if self.open_pos is not None and self.market.candles[self.open_pos["asset_id"]]:
@@ -346,25 +443,40 @@ class GeckoEngine:
                 self.exit_position("Max Loss Guard")
             self.log("RISK", f"Daily max loss guard hit (₹{self.config['max_daily_loss']:.0f}) — auto-entries paused.")
 
-        # Fire live alerts & persist signal log for selected asset
+        # Fire live alerts, log Hive Mind votes (once per new candle), & evaluate OOS weights periodically
         sel_a = self.analyze_asset(self.selected_asset_id)
         if sel_a["micro"].get("supertrend_flipped"):
             self.add_alert("FLIP", sel_a["asset"]["name"], f"Supertrend flipped {sel_a['micro']['supertrend_dir']} @ {sel_a['asset']['cur']}{sel_a['last']}")
-        if sel_a["grade"] == "A+" and self.cycle_count % 4 == 0:
-            self.add_alert("A+", sel_a["asset"]["name"], f"High-conviction {sel_a['atm_strike']} {sel_a['signal']} ({sel_a['confidence']}%)")
-        if sel_a["grade"] != "OFFLINE" and self.cycle_count % 5 == 0:
-            self.db.log_signal(
-                asset_id=self.selected_asset_id,
-                timeframe=self.timeframe,
-                signal=sel_a["signal"],
-                grade=sel_a["grade"],
-                confidence=sel_a["confidence"],
-                micro_score=sel_a["micro_score"],
-                macro_score=sel_a["macro_score"],
-                price=sel_a["last"],
-                feed_mode=sel_a["feed_mode"],
-                details={"rsi": sel_a["micro"].get("rsi"), "adx": sel_a["micro"].get("adx")},
-            )
+        if sel_a["grade"] == "A" and self.cycle_count % 4 == 0:
+            self.add_alert("A", sel_a["asset"]["name"], f"High-conviction {sel_a['atm_strike']} {sel_a['signal']} ({sel_a['confidence']})")
+
+        if sel_a.get("candles") and sel_a["grade"] != "OFFLINE":
+            candle_ts_ms = int(sel_a["candles"][-1]["t"])
+            if self._last_logged_candle_ts.get(self.selected_asset_id) != candle_ts_ms:
+                self._last_logged_candle_ts[self.selected_asset_id] = candle_ts_ms
+                self.db.log_agent_votes(
+                    asset_id=self.selected_asset_id,
+                    timeframe=self.timeframe,
+                    candle_ts_ms=candle_ts_ms,
+                    price=sel_a["last"],
+                    hive_result=sel_a["hive_mind"],
+                )
+            if self.cycle_count % 5 == 0:
+                self.db.log_signal(
+                    asset_id=self.selected_asset_id,
+                    timeframe=self.timeframe,
+                    signal=sel_a["signal"],
+                    grade=sel_a["grade"],
+                    confidence=sel_a["confidence"],
+                    micro_score=sel_a["micro_score"],
+                    macro_score=sel_a["macro_score"],
+                    price=sel_a["last"],
+                    feed_mode=sel_a["feed_mode"],
+                    details={"rsi": sel_a["micro"].get("rsi"), "adx": sel_a["micro"].get("adx"), "trust": sel_a["hive_mind"]["composite_trust"]},
+                )
+
+        if self.cycle_count % 20 == 0:
+            self.hive_weights.evaluate_and_maybe_update()
 
         return self.build_payload()
 
@@ -397,7 +509,11 @@ class GeckoEngine:
             "journal": self.journal[:30],
             "alerts": self.alerts[:15],
             "market_status": get_market_status(),
-            "learning": self.learner.summary(),
+            "learning": {
+                **self.learner.summary(),
+                "mode": "read_only_legacy — live weights governed by hive_weights (OOS only)",
+            },
+            "hive_weights": self.hive_weights.summary(),
             "db_stats": self.db.stats(),
             "broker_status": self.angel.status(),
         }
