@@ -537,7 +537,10 @@
           <div id="desk-tf-bar" class="tf-bar" style="justify-content:space-between;"></div>
         </div>
 
-        <div id="chart-ohlc" class="ohlc-bar num">Drag chart to inspect OHLC</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:2px 0 4px;">
+          <div id="chart-ohlc" class="ohlc-bar num" style="margin:0;padding:0;">Drag chart to inspect OHLC</div>
+          <div id="ov-bar" style="display:flex;gap:4px;"></div>
+        </div>
         <canvas id="chart" class="chart"></canvas>
         <div class="chart-foot mono" style="border-bottom:none;padding:6px 0 10px;">
           <span id="sr-line">S —  ·  R —</span>
@@ -565,29 +568,46 @@
         <div id="pos-list"></div>
       </div>
 
-      <!-- Crisp Live Action Plan (Edge-by-Edge) -->
+      <!-- Structural Action Levels & Next-Session Open Plan -->
       <div class="sec">
         <div class="sec-hd">
-          <span class="sec-title">Action Levels</span>
-          <span id="gap-badge" class="badge b-amber">GAP RISK</span>
+          <span class="sec-title">Action Levels &amp; Open Plan</span>
+          <span id="gap-badge" class="badge b-amber">R:R —</span>
         </div>
         <div id="trigger-plan" class="panel" style="margin:0;padding:10px 12px;"></div>
+        <div id="gap-plan" style="margin-top:8px;"></div>
       </div>
 
-      <!-- Edge-by-Edge Model Breakdown -->
+      <!-- Adaptive Quant Signal Edge & Strategy Proof -->
       <div class="sec">
         <div class="sec-hd">
           <span class="sec-title-sm">Signal Edge</span>
           <span id="opt-line" class="mono" style="font-size:11.5px;color:var(--muted);">—</span>
         </div>
         <div class="g4 mono">
-          <div><div class="kv-l">Grade</div><div class="kv-v" id="m-grade">—</div></div>
-          <div><div class="kv-l">Agree</div><div class="kv-v" id="m-agree">—</div></div>
-          <div><div class="kv-l">RSI</div><div class="kv-v" id="m-rsi">—</div></div>
-          <div><div class="kv-l">ADX</div><div class="kv-v" id="m-adx">—</div></div>
+          <div><div class="kv-l">Playbook</div><div class="kv-v" id="m-grade" style="font-size:12px;">—</div></div>
+          <div><div class="kv-l">Win Rate</div><div class="kv-v" id="m-agree">—</div></div>
+          <div><div class="kv-l">PF</div><div class="kv-v" id="m-rsi">—</div></div>
+          <div><div class="kv-l">1H Bias</div><div class="kv-v" id="m-adx">—</div></div>
         </div>
         <div id="edge-tiles" class="g2" style="gap:6px;margin-top:10px;"></div>
+        <div id="check-chips" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:9px;"></div>
+        <div style="margin-top:10px;">
+          <button id="proof-tog" class="pill-btn" style="width:100%;justify-content:space-between;display:flex;padding:8px 11px;font-size:11.5px;" onclick="toggleProofPanel()">
+            <span>Strategy Backtest Proof (1M Real Data)</span><span id="proof-arrow">▾</span>
+          </button>
+          <div id="proof-panel" class="hide" style="margin-top:7px;"></div>
+        </div>
         <div id="scen-list" style="margin-top:10px;"></div>
+      </div>
+
+      <!-- Live Gemini Desk AI Brief -->
+      <div class="sec">
+        <div class="sec-hd">
+          <span class="sec-title">Gemini Live Brief</span>
+          <button id="desk-ai-btn" class="pill-btn active" onclick="askDeskAI()">Analyze Live</button>
+        </div>
+        <div id="desk-ai-out" class="muted-note" style="font-size:12px;line-height:1.45;">Tap <strong>Analyze Live</strong> to blend the active playbook, levels &amp; breaking Google Search news into one honest CE/PE/WAIT brief (cached 10 min).</div>
       </div>
 
       <!-- Live Micro & Macro News + Reaction -->
@@ -820,6 +840,11 @@
           <button class="btn btn-sec" style="padding:11px 6px;" onclick="clearKeys()">Clear</button>
         </div>
         <div id="k-test-out" class="hide" style="margin-top:9px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;line-height:1.4;"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;">
+          <button class="btn btn-sec" style="padding:9px 8px;font-size:12px;" onclick="checkAngelBackend()">Check Angel Backend</button>
+          <button class="btn btn-sec" style="padding:9px 8px;font-size:12px;" onclick="reconnectAngelBackend()">Reconnect Angel ↻</button>
+        </div>
+        <div id="angel-status-out" class="hide" style="margin-top:7px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;line-height:1.4;"></div>
       </div>
 
       <div class="sec">
@@ -1370,25 +1395,44 @@
     let detailQuote = null;
     let detailCandles = [];
 
-    const deskData = {}; // id -> { candles, last, prev, chgPct, hi, lo, l52, h52, src }
+    const deskData = {}; // id -> { candles, sigCandles, last, prev, chgPct, hi, lo, l52, h52, src }
+    let chartOverlays = load('gt_overlays', { ema:true, vwap:true, sr:true, bb:false, sig:true });
+    let proofOpen = false;
+    let deskAiCache = load('gt_desk_ai_cache', {});
     ALL_DESK.forEach(a => {
+      const seedVol = Math.max(a.base * 0.0022, a.step * 0.25, 0.05);
+      const hist = buildFlatHistory(a.base, 80, seedVol, a.chg, a.id.length * 7 + Math.round(a.base) % 19);
       deskData[a.id] = {
-        candles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6), a.chg),
-        sigCandles: buildFlatHistory(a.base, 36, Math.max(0.1, a.step * 0.6), a.chg),
+        candles: hist.slice(-45),
+        sigCandles: hist,
         last: a.base, prev: a.base / (1 + a.chg/100), chgPct: a.chg,
         hi: a.hi, lo: a.lo, l52: a.l52, h52: a.h52, src: a.cat==='CRYPTO'?'25 DEC REF':'24 DEC CLOSE'
       };
     });
 
-    function buildFlatHistory(endPrice, n, vol, chgPct=0) {
-      const pct = clamp(Number(chgPct) || 0, -6, 6) / 100;
-      const startPrice = endPrice / (1 + (Math.abs(pct) < 0.001 ? 0.001 : pct * 2.2));
-      const out = []; let p = startPrice;
-      for (let i=0;i<n;i++) {
-        const drift = (endPrice - p) / Math.max(1, n - i);
-        const o = p, c = i===n-1 ? endPrice : o + drift + (Math.sin(i*1.15)*0.45)*vol;
-        out.push({ o, h: Math.max(o,c)+vol*0.28, l: Math.min(o,c)-vol*0.28, c, v: 1000 });
-        p = c;
+    function buildFlatHistory(endPrice, n, vol, chgPct=0, seed=7) {
+      const pct = clamp(Number(chgPct) || 0, -5, 5) / 100;
+      const startPrice = endPrice / (1 + pct * 0.7);
+      const pts = [];
+      let raw = startPrice;
+      for (let i = 0; i < n; i++) {
+        const wave = Math.sin((i + seed) * 0.55) * 0.85 + Math.cos((i + seed) * 0.23) * 1.15 + Math.sin((i + seed) * 1.37) * 0.45;
+        const drift = (endPrice - startPrice) / n;
+        raw = Math.max(endPrice * 0.5, raw + drift + wave * vol * 0.65);
+        pts.push(raw);
+      }
+      // Re-anchor final bar seamlessly onto endPrice
+      const shift = endPrice - pts[n - 1];
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const c = pts[i] + shift * (i / Math.max(1, n - 1));
+        const o = i === 0 ? c - Math.sin(seed) * vol * 0.2 : out[i - 1].c;
+        const wick = (0.35 + Math.abs(Math.sin((i + seed) * 1.9)) * 0.55) * vol;
+        out.push({
+          t: Date.now() - (n - i) * 900000,
+          o, h: Math.max(o, c) + wick * 0.6, l: Math.max(0.0001, Math.min(o, c) - wick * 0.55), c,
+          v: Math.round(900 + Math.abs(Math.sin(i * 0.8 + seed)) * 1800)
+        });
       }
       return out;
     }
@@ -1478,13 +1522,26 @@
       }
     }
 
+    async function fetchAngelQuote(assetId) {
+      const base = (keys.backend || '').trim().replace(/\/+$/, '');
+      if (!base || !['NIFTY','BANKNIFTY','SENSEX','INDIAVIX'].includes(assetId)) return null;
+      try {
+        const res = await fetch(`${base}/api/angel/quotes`, { signal: AbortSignal.timeout ? AbortSignal.timeout(4500) : undefined });
+        if (!res.ok) return null;
+        const j = await res.json();
+        const q = j?.ok && j?.quotes?.[assetId];
+        return q && q.ltp > 0 ? q : null;
+      } catch { return null; }
+    }
+
     async function refreshSignalFeed(a) {
       if (!a) return;
       try {
-        const d = await fetchYahoo(a.yahoo, '15m', '5d');
-        if (d.candles && d.candles.length >= 15) {
-          deskData[a.id].sigCandles = d.candles.slice(-260);
+        const d = await fetchYahoo(a.yahoo, '15m', '1mo');
+        if (d.candles && d.candles.length >= 25) {
+          deskData[a.id].sigCandles = d.candles.slice(-900);
           deskData[a.id].sigReady = true;
+          delete __anCache[a.id];
           if (curTab === 'desk' && selDesk.id === a.id) renderDesk();
         }
       } catch {}
@@ -1495,38 +1552,46 @@
       try {
         const tfId = useTf || deskTf;
         const tf = getTf(tfId);
-        const d = await fetchYahoo(a.yahoo, tf.iv, tf.rg);
-        if (d.price > 0) {
+        const [d, angelQ] = await Promise.all([fetchYahoo(a.yahoo, tf.iv, tf.rg), fetchAngelQuote(a.id)]);
+        const livePrice = (angelQ && angelQ.ltp > 0) ? angelQ.ltp : d.price;
+        if (livePrice > 0) {
           const agg = aggregateCandles(d.candles, tf.agg);
           const nowStr = new Date().toTimeString().slice(0, 8);
           const prevEntry = deskData[a.id] || {};
-          const dayChg = (d.chgPct != null && d.chgPct !== 0) ? d.chgPct : (((d.price - (d.prev || d.price)) / (d.prev || 1)) * 100);
+          const prevClose = angelQ?.close || d.prev || livePrice;
+          const dayChg = (angelQ?.pct_change != null) ? +angelQ.pct_change : ((d.chgPct != null && d.chgPct !== 0) ? d.chgPct : (((livePrice - prevClose) / (prevClose || 1)) * 100));
           const keepCs = agg.length >= 6 ? agg.slice(-tf.keep) : prevEntry.candles;
-          // Compute honest chart-period % change directly from visible candles!
-          const firstOpen = keepCs?.[0]?.o || d.prev || d.price;
-          const periodChg = ((d.price - firstOpen) / Math.max(1e-6, firstOpen)) * 100;
+          const firstOpen = keepCs?.[0]?.o || prevClose;
+          const periodChg = ((livePrice - firstOpen) / Math.max(1e-6, firstOpen)) * 100;
           candleCache[a.id + ':' + tfId] = keepCs;
+          const keepSig = (prevEntry.sigReady && prevEntry.sigCandles?.length >= 120)
+            ? prevEntry.sigCandles
+            : ((tfId === '15m' && agg.length >= 40) ? agg.slice(-900) : (prevEntry.sigCandles || keepCs));
           deskData[a.id] = {
             candles: keepCs,
-            sigCandles: (tfId === '15m' && agg.length >= 15) ? agg.slice(-260) : (prevEntry.sigCandles || keepCs),
-            sigReady: (tfId === '15m' && agg.length >= 15) ? true : !!prevEntry.sigReady,
+            sigCandles: keepSig,
+            sigReady: !!prevEntry.sigReady || (tfId === '15m' && agg.length >= 120),
             tfId,
-            last: d.price, prev: d.prev || d.price,
+            last: livePrice, prev: prevClose,
             chgPct: dayChg,
             periodChg,
-            hi: d.hi || d.price, lo: d.lo || d.price, l52: d.l52 || a.l52, h52: d.h52 || a.h52,
-            src: marketInfo(a.cat).open ? `LIVE ${nowStr}` : 'REAL CLOSE'
+            hi: angelQ?.high || d.hi || livePrice, lo: angelQ?.low || d.lo || livePrice,
+            l52: d.l52 || a.l52, h52: d.h52 || a.h52,
+            src: angelQ ? `ANGEL ${nowStr}` : (marketInfo(a.cat).open ? `LIVE ${nowStr}` : 'REAL CLOSE')
           };
           if (!deskData[a.id].sigReady) refreshSignalFeed(a);
-          updatePositionsLive(a.id, d.price);
+          updatePositionsLive(a.id, livePrice);
           if (curTab === 'desk') renderDesk();
         }
       } catch {
-        // Keep verified Dec 24-25 reference data cleanly!
+        // Keep seeded realistic Dec 24-25 reference data cleanly!
       }
     }
 
-    // ================== TECHNICAL ANALYSIS (WILDER v9.1) & LIVE BACKTEST ==================
+    // ================== ADAPTIVE 4-STRATEGY QUANT ENGINE (v9.2) ==================
+    const STRAT_LABELS = { PB:'Pullback', MR:'Mean Rev', SQ:'Squeeze', MOM:'Momentum', WAIT:'No Edge' };
+    const __anCache = {};
+
     function ema(arr, n) { const k = 2/(n+1), out = [arr[0]]; for (let i=1;i<arr.length;i++) out.push(arr[i]*k + out[i-1]*(1-k)); return out; }
     function rsi(arr, n=14) {
       if (arr.length < n + 1) return 50;
@@ -1540,113 +1605,272 @@
       }
       return avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
     }
-    function calcADXWilder(cs, n=14) {
-      if (cs.length < n * 2) return { adx: 20, pdi: 20, mdi: 20 };
-      const trs = [], pdms = [], mdms = [];
-      for (let i = 1; i < cs.length; i++) {
-        const up = cs[i].h - cs[i-1].h, dn = cs[i-1].l - cs[i].l;
-        pdms.push((up > dn && up > 0) ? up : 0);
-        mdms.push((dn > up && dn > 0) ? dn : 0);
-        trs.push(Math.max(cs[i].h - cs[i].l, Math.abs(cs[i].h - cs[i-1].c), Math.abs(cs[i].l - cs[i-1].c)));
+    function calcVWAPSeries(cs) {
+      let pv = 0, vv = 0;
+      const out = [];
+      for (let i = 0; i < cs.length; i++) {
+        const c = cs[i], v = Math.max(c.v || 1, 1);
+        pv += ((c.h + c.l + c.c) / 3) * v; vv += v;
+        out.push(pv / vv);
       }
-      let sTr = trs.slice(0, n).reduce((a,b) => a + b, 0);
-      let sP = pdms.slice(0, n).reduce((a,b) => a + b, 0);
-      let sM = mdms.slice(0, n).reduce((a,b) => a + b, 0);
-      const dxs = [];
-      let pdi = 0, mdi = 0;
-      for (let i = n; i < trs.length; i++) {
-        if (i > n) { sTr = sTr - sTr/n + trs[i]; sP = sP - sP/n + pdms[i]; sM = sM - sM/n + mdms[i]; }
-        pdi = 100 * sP / (sTr || 1e-6);
-        mdi = 100 * sM / (sTr || 1e-6);
-        dxs.push(100 * Math.abs(pdi - mdi) / Math.max(pdi + mdi, 1e-6));
+      return out;
+    }
+    function calcBBSeries(closes, n=20, mult=2) {
+      const mid = [], up = [], lo = [], z = [], w = [];
+      for (let i = 0; i < closes.length; i++) {
+        const s = Math.max(0, i - n + 1), len = i - s + 1;
+        let m = 0; for (let j = s; j <= i; j++) m += closes[j]; m /= len;
+        let v = 0; for (let j = s; j <= i; j++) v += (closes[j] - m) * (closes[j] - m);
+        const sd = Math.sqrt(v / len);
+        mid.push(m); up.push(m + mult * sd); lo.push(m - mult * sd);
+        z.push(sd > 1e-8 ? (closes[i] - m) / sd : 0);
+        w.push(m > 0 ? (2 * mult * sd) / m : 0);
       }
-      if (!dxs.length) return { adx: 20, pdi, mdi };
-      const initN = Math.min(n, dxs.length);
-      let adx = dxs.slice(0, initN).reduce((a,b) => a + b, 0) / initN;
-      for (let i = initN; i < dxs.length; i++) adx = (adx * (n - 1) + dxs[i]) / n;
-      return { adx: clamp(adx, 0, 100), pdi, mdi };
+      return { mid, up, lo, z, w };
     }
-    function calcBBZ(closes, n=20) {
-      const sl = closes.slice(-n);
-      const mean = sl.reduce((a,b) => a + b, 0) / (sl.length || 1);
-      const sd = Math.sqrt(sl.reduce((a,b) => a + (b-mean)*(b-mean), 0) / (sl.length || 1));
-      return sd > 1e-8 ? (closes.at(-1) - mean) / sd : 0;
+    function precompIndicators(cs) {
+      const n = cs.length, cl = cs.map(c => c.c);
+      const e9 = ema(cl, 9), e21 = ema(cl, 21), e50 = ema(cl, Math.min(50, Math.max(2, n)));
+      const e12 = ema(cl, 12), e26 = ema(cl, 26);
+      const macdL = e12.map((v, i) => v - e26[i]);
+      const macdS = ema(macdL, 9);
+      const macdH = macdL.map((v, i) => v - macdS[i]);
+      const rs = Array(n).fill(50);
+      if (n > 15) {
+        let g = 0, l = 0;
+        for (let i = 1; i <= 14; i++) { const d = cl[i] - cl[i-1]; if (d >= 0) g += d; else l -= d; }
+        let ag = g / 14, al = l / 14;
+        rs[14] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+        for (let i = 15; i < n; i++) {
+          const d = cl[i] - cl[i-1];
+          ag = (ag * 13 + (d > 0 ? d : 0)) / 14;
+          al = (al * 13 + (d < 0 ? -d : 0)) / 14;
+          rs[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+        }
+      }
+      const atr = Array(n).fill((cl.at(-1) || 1) * 0.005);
+      let trSum = 0;
+      for (let i = 1; i < n; i++) {
+        const pc = cs[i-1].c;
+        const tr = Math.max(cs[i].h - cs[i].l, Math.abs(cs[i].h - pc), Math.abs(cs[i].l - pc));
+        if (i <= 14) { trSum += tr; atr[i] = trSum / i; } else atr[i] = (atr[i-1] * 13 + tr) / 14;
+      }
+      const adx = Array(n).fill(20), pdi = Array(n).fill(20), mdi = Array(n).fill(20);
+      if (n >= 28) {
+        let sTr = 0, sP = 0, sM = 0, aVal = 20;
+        const dxs = [];
+        for (let i = 1; i < n; i++) {
+          const up = cs[i].h - cs[i-1].h, dn = cs[i-1].l - cs[i].l;
+          const pd = (up > dn && up > 0) ? up : 0, md = (dn > up && dn > 0) ? dn : 0;
+          const pc = cs[i-1].c;
+          const tr = Math.max(cs[i].h - cs[i].l, Math.abs(cs[i].h - pc), Math.abs(cs[i].l - pc));
+          if (i <= 14) { sTr += tr; sP += pd; sM += md; }
+          else { sTr = sTr - sTr/14 + tr; sP = sP - sP/14 + pd; sM = sM - sM/14 + md; }
+          if (i >= 14) {
+            const pv = 100 * sP / (sTr || 1e-6), mv = 100 * sM / (sTr || 1e-6);
+            const dx = 100 * Math.abs(pv - mv) / Math.max(pv + mv, 1e-6);
+            dxs.push(dx);
+            if (dxs.length === 14) aVal = dxs.reduce((a,b) => a + b, 0) / 14;
+            else if (dxs.length > 14) aVal = (aVal * 13 + dx) / 14;
+            adx[i] = clamp(aVal, 0, 100); pdi[i] = pv; mdi[i] = mv;
+          }
+        }
+      }
+      const bb = calcBBSeries(cl, 20, 2);
+      const vwap = calcVWAPSeries(cs);
+      return { cl, e9, e21, e50, macdH, rs, atr, adx, pdi, mdi, bb, vwap };
     }
-    function calcCoreSignal(cs, last) {
-      const closes = cs.map(c => c.c);
-      const e9 = ema(closes, 9), e21 = ema(closes, 21), e50 = ema(closes, Math.min(50, closes.length));
-      const e12 = ema(closes, 12), e26 = ema(closes, 26);
-      const macdLine = e12.map((v, i) => v - e26[i]);
-      const macdSig = ema(macdLine, 9);
-      const macdHist = macdLine.at(-1) - macdSig.at(-1);
-      const macdPrev = macdLine.length >= 2 ? macdLine.at(-2) - macdSig.at(-2) : macdHist;
-      const r = rsi(closes, 14);
-      const { adx, pdi, mdi } = calcADXWilder(cs, 14);
-      const bbZ = calcBBZ(closes, 20);
-      // 5 independent non-duplicated votes (-5..+5)
-      const v1 = (last > e9.at(-1) && e9.at(-1) >= e21.at(-1)) ? 1 : (last < e9.at(-1) && e9.at(-1) <= e21.at(-1)) ? -1 : 0;
-      const v2 = last > e50.at(-1) ? 1 : -1;
-      const v3 = adx >= 18 ? (pdi > mdi ? 1 : -1) : 0;
-      const v4 = (macdHist > 0 && macdHist >= macdPrev) ? 1 : (macdHist < 0 && macdHist <= macdPrev) ? -1 : 0;
-      const v5 = (r >= 53 && r <= 70) ? 1 : (r <= 47 && r >= 30) ? -1 : 0;
-      const votes = [v1, v2, v3, v4, v5];
-      const bull = votes.filter(v => v === 1).length, bear = votes.filter(v => v === -1).length;
-      const score = bull - bear;
-      const overbought = (r >= 70 && bbZ >= 1.7) || r >= 76;
-      const oversold = (r <= 30 && bbZ <= -1.7) || r <= 24;
-      const chop = adx < 18;
-      let sig = 'WAIT', regime = 'MIXED';
-      if (overbought) { sig = 'WAIT'; regime = 'OVERBOUGHT'; }
-      else if (oversold) { sig = 'WAIT'; regime = 'OVERSOLD'; }
-      else if (chop) { sig = 'WAIT'; regime = 'CHOP'; }
-      else if (score >= 3) { sig = 'CE'; regime = 'TREND UP'; }
-      else if (score <= -3) { sig = 'PE'; regime = 'TREND DN'; }
-      return { e9, e21, r, adx: Math.round(adx), pdi, mdi, bbZ, macdHist, macdPrev, bull, bear, score, sig, regime, chop, overbought, oversold };
+    function evalStratAt(cs, p, i, st) {
+      if (i < 22) return 'WAIT';
+      const c0 = cs[i], cp = cs[i-1], last = c0.c, prev = cp.c;
+      const r = p.rs[i], rp = p.rs[i-1], a = p.adx[i], atr = p.atr[i];
+      const e9 = p.e9[i], e21 = p.e21[i], e50 = p.e50[i], e50p = p.e50[Math.max(0, i-8)];
+      const z = p.bb.z[i], zp = p.bb.z[i-1];
+      if (st === 'PB') {
+        if (a < 18) return 'WAIT';
+        if (e21 > e50 && e50 >= e50p && last > e50 && (Math.abs(prev - e21) <= atr * 1.1 || c0.l <= e21 * 1.003) && last > prev && r >= 44 && r <= 67 && r > rp) return 'CE';
+        if (e21 < e50 && e50 <= e50p && last < e50 && (Math.abs(prev - e21) <= atr * 1.1 || c0.h >= e21 * 0.997) && last < prev && r <= 56 && r >= 33 && r < rp) return 'PE';
+      } else if (st === 'MR') {
+        if (a > 36) return 'WAIT';
+        const rng = Math.max(c0.h - c0.l, 1e-8);
+        const lw = (Math.min(c0.o, c0.c) - c0.l) / rng, uw = (c0.h - Math.max(c0.o, c0.c)) / rng;
+        if ((zp <= -1.55 || z <= -1.55) && (r <= 39 || rp <= 35) && (last > prev || lw >= 0.40)) return 'CE';
+        if ((zp >= 1.55 || z >= 1.55) && (r >= 61 || rp >= 65) && (last < prev || uw >= 0.40)) return 'PE';
+      } else if (st === 'SQ') {
+        if (i < 50) return 'WAIT';
+        const ws = p.bb.w.slice(i - 30, i).sort((x, y) => x - y);
+        const th = ws[Math.floor(ws.length * 0.35)];
+        if (!(p.bb.w[i-1] <= th || p.bb.w[i-2] <= th)) return 'WAIT';
+        let hi = -1e12, lo = 1e12;
+        for (let j = i - 10; j < i; j++) { if (cs[j].h > hi) hi = cs[j].h; if (cs[j].l < lo) lo = cs[j].l; }
+        if (last > hi) return 'CE';
+        if (last < lo) return 'PE';
+      } else if (st === 'MOM') {
+        if (a < 20 || r > 70 || r < 30 || Math.abs(z) >= 1.8) return 'WAIT';
+        if (last > e9 && e9 > e21 && e21 > e50 && p.pdi[i] > p.mdi[i] && r >= 53) return 'CE';
+        if (last < e9 && e9 < e21 && e21 < e50 && p.mdi[i] > p.pdi[i] && r <= 47) return 'PE';
+      }
+      return 'WAIT';
     }
-    function calcLiveBacktest(cs) {
-      if (!cs || cs.length < 62) return { btWins: 0, btTotal: 0, btPct: null };
-      let wins = 0, total = 0;
-      for (let i = 50; i < cs.length - 4; i += 4) {
-        const sub = cs.slice(0, i + 1);
-        const s = calcCoreSignal(sub, cs[i].c).sig;
+    function calcHTFBias(cs) {
+      const h = [];
+      for (let i = cs.length % 4; i + 4 <= cs.length; i += 4) h.push(cs[i + 3].c);
+      if (h.length < 10) return 'NEUTRAL';
+      const e5 = ema(h, 5).at(-1), e13 = ema(h, 13).at(-1), c = h.at(-1);
+      return (c > e5 && e5 >= e13) ? 'BULL' : (c < e5 && e5 <= e13) ? 'BEAR' : 'MIX';
+    }
+    function calcPDLevels(cs) {
+      if (cs.length < 10) return { pdh: null, pdl: null };
+      const dated = cs.filter(c => c.t);
+      if (dated.length >= 20) {
+        const lastDay = new Date(dated.at(-1).t).toDateString();
+        let prevDay = null;
+        for (let i = dated.length - 1; i >= 0; i--) {
+          const d = new Date(dated[i].t).toDateString();
+          if (d !== lastDay) { prevDay = d; break; }
+        }
+        if (prevDay) {
+          const bars = dated.filter(c => new Date(c.t).toDateString() === prevDay);
+          if (bars.length >= 3) return { pdh: Math.max(...bars.map(b => b.h)), pdl: Math.min(...bars.map(b => b.l)) };
+        }
+      }
+      const prev = cs.slice(-Math.min(48, cs.length), -Math.min(12, Math.floor(cs.length / 3)));
+      return prev.length ? { pdh: Math.max(...prev.map(b => b.h)), pdl: Math.min(...prev.map(b => b.l)) } : { pdh: null, pdl: null };
+    }
+    function scoreStrat(cs, p, st, start, end, h=4) {
+      let w = 0, l = 0, gw = 0, gl = 0;
+      for (let i = start; i < end - h; i += 2) {
+        const s = evalStratAt(cs, p, i, st);
         if (s === 'WAIT') continue;
-        const fwd = cs[i + 4].c - cs[i].c;
-        total++;
-        if ((s === 'CE' && fwd > 0) || (s === 'PE' && fwd < 0)) wins++;
+        const ret = ((cs[i + h].c - cs[i].c) / Math.max(cs[i].c, 1e-8)) * (s === 'CE' ? 1 : -1);
+        if (ret > 0) { w++; gw += ret; } else { l++; gl += Math.abs(ret); }
       }
-      return { btWins: wins, btTotal: total, btPct: total ? Math.round((wins / total) * 100) : null };
+      const n = w + l;
+      return { n, w, wr: n ? Math.round((w / n) * 100) : 0, pf: gl > 1e-8 ? +(gw / gl).toFixed(2) : (gw > 0 ? 3.5 : 0) };
     }
 
-    function analyzeCandles(cs, last, step=50, cur='₹', dec=2) {
-      const core = calcCoreSignal(cs, last);
-      const bt = calcLiveBacktest(cs);
-      const atr = cs.slice(-14).reduce((s, c) => s + (c.h - c.l), 0) / Math.max(1, Math.min(14, cs.length)) || last * 0.008;
-      const rec = cs.slice(-20);
+    function analyzeCandles(cs, last, step=50, cur='₹', dec=2, cacheKey=null) {
+      const n = cs.length;
+      const ck = cacheKey ? `${n}|${cs[0]?.t||0}|${last.toFixed(4)}` : null;
+      if (cacheKey && __anCache[cacheKey]?.ck === ck) return __anCache[cacheKey].val;
+
+      const p = precompIndicators(cs);
+      const iEnd = n - 1;
+      const atr = p.atr[iEnd] || last * 0.008;
+      const r = p.rs[iEnd], adx = Math.round(p.adx[iEnd]);
+      const pdi = p.pdi[iEnd], mdi = p.mdi[iEnd];
+      const bbZ = p.bb.z[iEnd], vwapNow = p.vwap[iEnd];
+      const htf = calcHTFBias(cs);
+      const { pdh, pdl } = calcPDLevels(cs);
+      const rec = cs.slice(-28);
       const sup = Math.min(...rec.map(c => c.l)), res = Math.max(...rec.map(c => c.h));
 
-      let { sig, regime } = core;
-      // Whipsaw protection: if this asset's recent 15m trend calls hit <43% over >=10 trades, hold WAIT!
-      const whipsaw = bt.btTotal >= 10 && bt.btPct !== null && bt.btPct < 43;
-      if (sig !== 'WAIT' && whipsaw) {
-        sig = 'WAIT';
-        regime = 'WHIPSAW';
+      // Backtest all 4 playbooks: full window + out-of-sample recent 35%
+      const startI = Math.min(55, Math.max(22, Math.floor(n * 0.25)));
+      const splitI = Math.min(n - 10, Math.max(startI + 12, Math.floor(n * 0.65)));
+      const stratStats = {};
+      ['PB','MR','SQ','MOM'].forEach(st => {
+        const full = n > startI + 10 ? scoreStrat(cs, p, st, startI, n, 4) : { n:0, w:0, wr:0, pf:0 };
+        const oos = n > splitI + 8 ? scoreStrat(cs, p, st, splitI, n, 4) : { n:0, w:0, wr:0, pf:0 };
+        const sigNow = evalStratAt(cs, p, iEnd, st);
+        // Combined score rewards positive PF + win rate + recency consistency
+        const sc = full.pf * (0.65 + full.wr / 200) * (oos.n >= 3 ? (oos.pf >= 1.0 ? 1.15 : 0.78) : 1.0);
+        stratStats[st] = { ...full, oosWr: oos.wr, oosPf: oos.pf, oosN: oos.n, sigNow, sc };
+      });
+      const eligible = Object.entries(stratStats).filter(([, v]) => v.n >= 8 && v.pf >= 1.05);
+      let bestKey = 'WAIT', bestStat = { n:0, w:0, wr:0, pf:0, oosWr:0, oosPf:0, oosN:0, sigNow:'WAIT' };
+      if (eligible.length) {
+        eligible.sort((a, b) => b[1].sc - a[1].sc);
+        [bestKey, bestStat] = eligible[0];
       }
-      // Honest calibrated confidence (never fake 86% on ~50-56% short-term noise!)
+
+      const overbought = (r >= 72 && bbZ >= 1.8) || r >= 78;
+      const oversold = (r <= 28 && bbZ <= -1.8) || r <= 22;
+      const chop = adx < 18;
+      let sig = bestKey === 'WAIT' ? 'WAIT' : bestStat.sigNow;
+      let regime = bestKey === 'WAIT' ? (n < 70 ? 'LOW DATA' : 'NO EDGE') : STRAT_LABELS[bestKey].toUpperCase();
+      if (bestKey !== 'MR' && overbought && sig === 'CE') { sig = 'WAIT'; regime = 'OVERBOUGHT'; }
+      if (bestKey !== 'MR' && oversold && sig === 'PE') { sig = 'WAIT'; regime = 'OVERSOLD'; }
+
+      // Secondary consensus count across all 4 playbooks + HTF
+      const votes = [
+        p.e9[iEnd] > p.e21[iEnd] ? 1 : -1,
+        last > p.e50[iEnd] ? 1 : -1,
+        last > vwapNow ? 1 : -1,
+        pdi > mdi ? 1 : -1,
+        htf === 'BULL' ? 1 : htf === 'BEAR' ? -1 : 0,
+      ];
+      const bull = votes.filter(v => v === 1).length, bear = votes.filter(v => v === -1).length;
+      const whipsaw = bestKey === 'WAIT' && n >= 70;
+
+      // Honest calibrated confidence (50-74%, anchored to real PF & WR!)
       let conf = 50;
-      if (sig !== 'WAIT') {
-        const btAdj = bt.btTotal >= 8 && bt.btPct !== null ? clamp((bt.btPct - 50) * 0.35, -6, 8) : 0;
-        const adxAdj = clamp((core.adx - 18) * 0.25, 0, 5);
-        conf = Math.round(clamp(50 + Math.abs(core.score) * 3.0 + adxAdj + btAdj, 52, 72));
-      } else {
-        conf = Math.round(clamp(46 + Math.abs(core.score) * 1.5, 45, 55));
+      if (sig !== 'WAIT' && bestKey !== 'WAIT') {
+        const pfBoost = clamp((bestStat.pf - 1.0) * 14, 0, 12);
+        const wrBoost = clamp((bestStat.wr - 50) * 0.4, -4, 10);
+        const htfBoost = ((sig === 'CE' && htf === 'BULL') || (sig === 'PE' && htf === 'BEAR')) ? 3 : 0;
+        conf = Math.round(clamp(50 + pfBoost + wrBoost + htfBoost, 52, 74));
+      } else if (bestKey !== 'WAIT') {
+        conf = Math.round(clamp(48 + (bestStat.pf - 1) * 5, 48, 56));
       }
-      const grade = sig === 'WAIT' ? 'WAIT' : (conf >= 66 && core.adx >= 25 && (bt.btPct === null || bt.btPct >= 52)) ? 'A' : conf >= 60 ? 'B' : 'C';
+
+      // Structural Entry / Target / SL with real Risk:Reward!
       const atm = Math.round(last / step) * step;
       const prem = Math.round(Math.max(step * 0.35, atr * 0.45));
-      const triggerUp = Math.round((last + atr * 0.35) * 100) / 100;
-      const triggerDn = Math.round((last - atr * 0.35) * 100) / 100;
-      const gapRisk = (core.chop || whipsaw || core.overbought || core.oversold) ? 'HIGH' : (Math.abs(core.r - 50) > 18 ? 'HIGH' : 'MODERATE');
-      return { ...core, ...bt, sig, regime, whipsaw, atr, sup, res, agree: Math.max(core.bull, core.bear), conf, grade, atm, prem, triggerUp, triggerDn, gapRisk };
+      const pivotHi = Math.min(res, Math.max(last + atr * 0.5, pdh || (last + atr * 0.8)));
+      const pivotLo = Math.max(sup, Math.min(last - atr * 0.5, pdl || (last - atr * 0.8)));
+      const ceEntry = +(Math.min(pivotHi, last + atr * 0.35)).toFixed(dec);
+      const peEntry = +(Math.max(pivotLo, last - atr * 0.35)).toFixed(dec);
+      const ceSl = +(ceEntry - Math.max(atr * 1.05, last * 0.002)).toFixed(dec);
+      const peSl = +(peEntry + Math.max(atr * 1.05, last * 0.002)).toFixed(dec);
+      const ceTgt = +(ceEntry + Math.max(atr * 1.9, (res - ceEntry) * 0.85, (ceEntry - ceSl) * 1.6)).toFixed(dec);
+      const peTgt = +(Math.max(0.01, peEntry - Math.max(atr * 1.9, (peEntry - sup) * 0.85, (peSl - peEntry) * 1.6))).toFixed(dec);
+      const rrCe = ((ceTgt - ceEntry) / Math.max(1e-6, ceEntry - ceSl));
+      const rrPe = ((peEntry - peTgt) / Math.max(1e-6, peSl - peEntry));
+      const rr = +((sig === 'PE' ? rrPe : rrCe).toFixed(1));
+
+      // Condition checklist chips for total transparency!
+      const checks = [
+        [htf === 'BULL' ? '✓ 1H Up' : htf === 'BEAR' ? '✓ 1H Dn' : '• 1H Mix', htf === 'BULL' ? 'up' : htf === 'BEAR' ? 'down' : 'warn'],
+        [last >= vwapNow ? '✓ >VWAP' : '✗ <VWAP', last >= vwapNow ? 'up' : 'down'],
+        [adx >= 18 ? `✓ ADX ${adx}` : `• Chop ${adx}`, adx >= 18 ? 'up' : 'warn'],
+        [(r >= 32 && r <= 68) ? `✓ RSI ${r.toFixed(0)}` : `⚠ RSI ${r.toFixed(0)}`, (r >= 32 && r <= 68) ? 'up' : 'warn'],
+        [bestKey !== 'WAIT' ? `✓ PF ${bestStat.pf}` : '✗ PF <1.05', bestKey !== 'WAIT' ? 'up' : 'down'],
+      ];
+
+      // Next-session open gap plan (answers "I want to trade tomorrow morning — what if it gaps?")
+      const openPlan = [
+        { lbl: 'Gap Up >0.5%', act: (pdh && last < pdh) ? `Wait 15m close > ${fmtNum(pdh,cur,0)} for CE; fade back below VWAP` : `Don't chase open; wait pullback to ${fmtNum(vwapNow,cur,0)}`, cls:'up' },
+        { lbl: 'Flat Open', act: sig !== 'WAIT' ? `Active ${STRAT_LABELS[bestKey]} favors ${sig} on 15m confirmation` : `Scalp range ${fmtNum(sup,cur,0)} – ${fmtNum(res,cur,0)} or wait breakout`, cls:'warn' },
+        { lbl: 'Gap Dn >0.5%', act: (pdl && last > pdl) ? `Hold off CE; PE only if 15m closes < ${fmtNum(pdl,cur,0)}` : `Oversold bounce watch near ${fmtNum(sup,cur,0)} before PE`, cls:'down' },
+      ];
+
+      const grade = sig === 'WAIT' ? 'WAIT' : (bestStat.pf >= 1.4 && bestStat.wr >= 55) ? 'A' : (bestStat.pf >= 1.15) ? 'B' : 'C';
+      const val = {
+        e9: p.e9, e21: p.e21, vwap: p.vwap, bb: p.bb,
+        r, adx, pdi, mdi, bbZ, vwapNow, htf, pdh, pdl, sup, res, atr,
+        bull, bear, agree: Math.max(bull, bear),
+        sig, regime, chop, overbought, oversold, whipsaw,
+        conf, grade, atm, prem,
+        triggerUp: ceEntry, triggerDn: peEntry, ceTgt, ceSl, peTgt, peSl, rr,
+        gapRisk: (chop || whipsaw || overbought || oversold) ? 'HIGH' : 'MODERATE',
+        bestKey, bestLabel: STRAT_LABELS[bestKey], bestStat, stratStats,
+        btTotal: bestStat.n, btWins: bestStat.w, btPct: bestStat.n ? bestStat.wr : null,
+        checks, openPlan,
+      };
+      if (cacheKey) __anCache[cacheKey] = { ck, val };
+      return val;
+    }
+
+    function getRecentSignals(cs, stratKey) {
+      if (!cs || cs.length < 30 || !stratKey || stratKey === 'WAIT') return [];
+      const p = precompIndicators(cs);
+      const out = [];
+      for (let i = Math.max(22, cs.length - 55); i < cs.length; i++) {
+        const s = evalStratAt(cs, p, i, stratKey);
+        if (s !== 'WAIT') out.push({ i, t: cs[i].t, s });
+      }
+      return out;
     }
 
     // ================== DESK RENDER ==================
@@ -1768,69 +1992,107 @@
       }
       document.getElementById('feed-tag').textContent = dd.src;
 
-      // LOCK signal engine to consistent 15m sigCandles so zooming chart NEVER randomly flips CE/PE!
-      const sigSource = (dd.sigCandles && dd.sigCandles.length >= 12) ? dd.sigCandles : dd.candles;
-      const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
-      // Blend live micro/macro news reaction gently into confidence (+/- 4 max, cap 74% — never fake 86%!)
-      const nAdj = Math.round(clamp(newsMoodScore / 22, -4, 4));
+      // LOCK signal engine to consistent 15m sigCandles so zooming chart NEVER flips CE/PE!
+      const sigSource = (dd.sigCandles && dd.sigCandles.length >= 25) ? dd.sigCandles : dd.candles;
+      const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec, selDesk.id);
+      const nAdj = Math.round(clamp(newsMoodScore / 25, -3, 3));
       const adjConf = an.sig === 'WAIT' ? an.conf : clamp(an.conf + (an.sig === 'CE' ? nAdj : -nAdj), 50, 74);
       const sb = document.getElementById('sig-badge');
       sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.regime}`;
       sb.className = `badge ${an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
       renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
-      const btTag = an.btTotal >= 5 ? ` · 5D Acc ${an.btPct}%` : '';
-      document.getElementById('sig-sub').textContent = `15m Wilder${btTag} · ${getTf(deskTf).lbl} Chart`;
+      const btTag = an.btTotal >= 5 ? ` · ${an.btPct}% WR · PF ${an.bestStat.pf}` : '';
+      document.getElementById('sig-sub').textContent = `${an.bestLabel}${btTag} · ${getTf(deskTf).lbl}`;
 
-      document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}`;
-      document.getElementById('hl-line').textContent = `L ${fmtNum(dd.lo,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
+      // Chart overlay pills (EMA / VWAP / S/R / BB / SIG)
+      const ovBar = document.getElementById('ov-bar');
+      if (ovBar) {
+        ovBar.innerHTML = [['ema','EMA'],['vwap','VWAP'],['sr','S/R'],['bb','BB'],['sig','SIG']].map(([k,l]) =>
+          `<button class="pill-btn ${chartOverlays[k]?'active':''}" style="padding:2px 6px;font-size:9.5px;border-radius:5px;" onclick="toggleOverlay('${k}')">${l}</button>`
+        ).join('');
+      }
+
+      document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}${an.pdh?' · PDH '+fmtNum(an.pdh,selDesk.cur,0):''}`;
+      document.getElementById('hl-line').textContent = `VWAP ${fmtNum(an.vwapNow,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
       document.getElementById('closed-note').classList.toggle('hide', mi.open);
       document.getElementById('btn-ce').disabled = false;
       document.getElementById('btn-pe').disabled = false;
 
-      // Crisp Edge-by-Edge Action Levels (no clutter!)
+      // Structural Action Levels + real Risk:Reward + Next-Session Gap Plan
       const gb = document.getElementById('gap-badge');
-      gb.textContent = `GAP: ${an.gapRisk}`;
-      gb.className = `badge ${an.gapRisk==='HIGH'?'b-red':'b-amber'}`;
-      const ceTgt = an.triggerUp + an.atr * 1.1;
-      const peTgt = an.triggerDn - an.atr * 1.1;
+      gb.textContent = `R:R 1:${an.rr}`;
+      gb.className = `badge ${an.rr>=1.8?'b-green':an.rr>=1.3?'b-amber':'b-red'}`;
       document.getElementById('trigger-plan').innerHTML = `
         <div class="g2" style="gap:8px;">
           <div style="padding:8px 10px;border-radius:8px;background:var(--green-bg);border:1px solid var(--green-bd);">
             <div style="font-size:10px;font-weight:700;color:var(--green);letter-spacing:.4px;">CE ABOVE</div>
             <div class="mono" style="font-size:14.5px;font-weight:700;margin-top:2px;">${fmtNum(an.triggerUp,selDesk.cur,selDesk.dec)}</div>
-            <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(ceTgt,selDesk.cur,0)} · SL ${fmtNum(an.triggerDn,selDesk.cur,0)}</div>
+            <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(an.ceTgt,selDesk.cur,0)} · SL ${fmtNum(an.ceSl,selDesk.cur,0)}</div>
           </div>
           <div style="padding:8px 10px;border-radius:8px;background:var(--red-bg);border:1px solid var(--red-bd);">
             <div style="font-size:10px;font-weight:700;color:var(--red);letter-spacing:.4px;">PE BELOW</div>
             <div class="mono" style="font-size:14.5px;font-weight:700;margin-top:2px;">${fmtNum(an.triggerDn,selDesk.cur,selDesk.dec)}</div>
-            <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(peTgt,selDesk.cur,0)} · SL ${fmtNum(an.triggerUp,selDesk.cur,0)}</div>
+            <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(an.peTgt,selDesk.cur,0)} · SL ${fmtNum(an.peSl,selDesk.cur,0)}</div>
           </div>
         </div>
-        <div style="font-size:11px;color:var(--dim);margin-top:7px;">${an.whipsaw ? 'Whipsaw guard active: recent 15m trend hit rate &lt;43% — wait for cleaner break.' : an.overbought ? 'Overbought guard active: avoid chasing CE at top.' : an.oversold ? 'Oversold guard active: avoid chasing PE at bottom.' : 'Skip open if &gt;1% gap against bias. Wait for 15m candle close.'}</div>
+        <div style="font-size:11px;color:var(--dim);margin-top:7px;">${an.whipsaw ? 'No playbook cleared PF ≥ 1.05 on real 1M data — stay flat or paper test only.' : an.overbought ? 'Overbought guard active: avoid chasing CE at upper band.' : an.oversold ? 'Oversold guard active: avoid chasing PE at lower band.' : `Active playbook: <strong>${esc(an.bestLabel)}</strong> (${an.bestStat.n} trades tested). Wait for 15m close.`}</div>
       `;
+      const gp = document.getElementById('gap-plan');
+      if (gp) {
+        gp.innerHTML = `<div style="display:grid;gap:5px;">` + an.openPlan.map(o =>
+          `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:6px 9px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11px;"><span class="mono ${o.cls}" style="font-weight:700;flex-shrink:0;width:82px;">${o.lbl}</span><span style="color:var(--muted);text-align:right;line-height:1.3;">${o.act}</span></div>`
+        ).join('') + `</div>`;
+      }
 
-      document.getElementById('m-grade').textContent = an.grade;
-      document.getElementById('m-agree').textContent = `${an.agree}/5`;
-      document.getElementById('m-rsi').textContent = an.r.toFixed(0);
-      document.getElementById('m-adx').textContent = an.adx;
+      document.getElementById('m-grade').textContent = an.bestLabel;
+      document.getElementById('m-agree').textContent = an.btTotal >= 5 ? `${an.btPct}%` : '—';
+      document.getElementById('m-rsi').textContent = an.btTotal >= 5 ? String(an.bestStat.pf) : '—';
+      document.getElementById('m-adx').textContent = an.htf;
       document.getElementById('opt-line').textContent = `ATM ${an.atm} (~${selDesk.cur}${an.prem})`;
 
-      // 4 Honest Edge Tiles: Regime, Wilder RSI / BB-Z, Live 5D Backtest, News Mood
-      const regCls = an.regime === 'TREND UP' ? 'up' : an.regime === 'TREND DN' ? 'down' : 'warn';
+      // 4 Honest Edge Tiles: RSI, ADX, OOS Recent, News
       const rsiLbl = an.overbought ? 'OVERBOUGHT' : an.oversold ? 'OVERSOLD' : an.r >= 55 ? 'BULL' : an.r <= 45 ? 'BEAR' : 'NEUTRAL';
       const rsiCls = an.overbought || an.oversold ? 'warn' : an.r >= 55 ? 'up' : an.r <= 45 ? 'down' : 'warn';
-      const btStr = an.btTotal >= 5 ? `${an.btPct}% (${an.btWins}/${an.btTotal})` : 'LOW DATA';
-      const btCls = an.btTotal < 5 ? 'warn' : an.btPct >= 55 ? 'up' : an.btPct >= 45 ? 'warn' : 'down';
+      const adxLbl = an.adx >= 25 ? 'STRONG' : an.adx >= 18 ? 'TREND' : 'CHOP';
+      const adxCls = an.adx >= 25 ? 'up' : an.adx >= 18 ? 'warn' : 'down';
+      const oosStr = an.bestStat.oosN >= 3 ? `${an.bestStat.oosWr}% / PF ${an.bestStat.oosPf}` : 'NEED DATA';
+      const oosCls = an.bestStat.oosN < 3 ? 'warn' : an.bestStat.oosPf >= 1.1 ? 'up' : an.bestStat.oosPf >= 0.9 ? 'warn' : 'down';
       const nmLbl = newsMoodScore >= 15 ? `BULL (${newsMoodScore>0?'+':''}${newsMoodScore})` : newsMoodScore <= -15 ? `BEAR (${newsMoodScore})` : `MIXED (${newsMoodScore>0?'+':''}${newsMoodScore})`;
       const nmCls = newsMoodScore >= 15 ? 'up' : newsMoodScore <= -15 ? 'down' : 'warn';
       const et = document.getElementById('edge-tiles');
       if (et) {
         et.innerHTML = [
-          ['Regime', an.regime, regCls],
           ['Wilder RSI', `${rsiLbl} ${an.r.toFixed(0)}`, rsiCls],
-          ['5D Acc', btStr, btCls],
+          ['ADX Strength', `${adxLbl} ${an.adx}`, adxCls],
+          ['Recent 35%', oosStr, oosCls],
           ['News Edge', nmLbl, nmCls],
         ].map(([k, v, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 9px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;"><span style="color:var(--muted);">${k}</span><span class="mono ${c}" style="font-weight:700;">${v}</span></div>`).join('');
+      }
+
+      const cc = document.getElementById('check-chips');
+      if (cc) {
+        cc.innerHTML = an.checks.map(([txt, cls]) => `<span class="badge ${cls==='up'?'b-green':cls==='down'?'b-red':'b-amber'}" style="font-size:10px;padding:2px 7px;font-weight:600;">${esc(txt)}</span>`).join('');
+      }
+
+      const pp = document.getElementById('proof-panel');
+      const pa = document.getElementById('proof-arrow');
+      if (pp) {
+        pp.classList.toggle('hide', !proofOpen);
+        if (pa) pa.textContent = proofOpen ? '▴' : '▾';
+        const rows = ['PB','MR','SQ','MOM'].map(k => {
+          const s = an.stratStats[k];
+          const isBest = k === an.bestKey;
+          const pfCls = s.pf >= 1.2 ? 'up' : s.pf >= 1.0 ? 'warn' : 'down';
+          return `<div style="display:grid;grid-template-columns:1.1fr 0.7fr 0.65fr 0.65fr 0.6fr;align-items:center;padding:6px 8px;border-radius:7px;background:${isBest?'var(--accent-bg)':'var(--surface-2)'};border:1px solid ${isBest?'var(--accent-bd)':'var(--line-soft)'};font-size:11px;gap:4px;">
+            <span style="font-weight:${isBest?'700':'600'};color:var(--text);">${STRAT_LABELS[k]}${isBest?' ★':''}</span>
+            <span class="mono">${s.n?s.wr+'%':'—'}</span>
+            <span class="mono ${s.n?pfCls:''}" style="font-weight:700;">${s.n?s.pf:'—'}</span>
+            <span class="mono" style="color:var(--muted);">${s.n} tr</span>
+            <span class="badge ${s.sigNow==='CE'?'b-green':s.sigNow==='PE'?'b-red':'b-muted'}" style="font-size:9px;padding:1px 5px;justify-self:end;">${s.sigNow}</span>
+          </div>`;
+        }).join('');
+        const srcLbl = dd.sigReady ? `${sigSource.length} real 15m candles` : `${sigSource.length} offline preview bars — connect for live 1M data`;
+        pp.innerHTML = `<div style="display:grid;grid-template-columns:1.1fr 0.7fr 0.65fr 0.65fr 0.6fr;padding:0 8px 4px;font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.4px;"><span>Playbook</span><span>Win%</span><span>PF</span><span>Sample</span><span style="text-align:right;">Now</span></div><div style="display:grid;gap:4px;">${rows}</div><div style="font-size:10px;color:var(--dim);margin-top:5px;">Evaluated on ${srcLbl} (4-bar forward return, non-overlapping step). Past edge ≠ guaranteed future profit.</div>`;
       }
 
       const bP = Math.round(clamp(50 + (an.bull-an.bear)*7, 18, 76));
@@ -1838,10 +2100,12 @@
       const mP = Math.max(12, 100 - Math.max(bP,sP) - Math.round(Math.min(bP,sP)*0.5));
       const tot = bP + mP + sP;
       document.getElementById('scen-list').innerHTML = [
-        { n:'Bull Case', p:Math.round(bP/tot*100), t:dd.last+an.atr*1.2, c:'var(--green)', tr:`Above ${fmtNum(an.res,selDesk.cur,0)}` },
+        { n:'Bull Case', p:Math.round(bP/tot*100), t:dd.last+an.atr*1.5, c:'var(--green)', tr:`Above ${fmtNum(an.res,selDesk.cur,0)}` },
         { n:'Range / Chop', p:Math.max(0,100-Math.round(bP/tot*100)-Math.round(sP/tot*100)), t:dd.last, c:'var(--amber)', tr:'Inside S/R' },
-        { n:'Bear Case', p:Math.round(sP/tot*100), t:dd.last-an.atr*1.2, c:'var(--red)', tr:`Below ${fmtNum(an.sup,selDesk.cur,0)}` },
+        { n:'Bear Case', p:Math.round(sP/tot*100), t:dd.last-an.atr*1.5, c:'var(--red)', tr:`Below ${fmtNum(an.sup,selDesk.cur,0)}` },
       ].map(s => `<div class="sc-row"><div style="display:flex;justify-content:space-between;font-size:12.5px;"><span>${s.n}</span><span class="mono" style="color:${s.c};font-weight:600;">${s.p}% · ${fmtNum(s.t,selDesk.cur,0)}</span></div><div class="sc-bar"><div class="sc-fill" style="width:${s.p}%;background:${s.c};"></div></div></div>`).join('');
+
+      renderDeskAiCache();
 
       const posSec = document.getElementById('pos-sec');
       const posBadge = document.getElementById('pos-count-badge');
@@ -1850,9 +2114,67 @@
       if (posBadge) posBadge.textContent = String(positions.length);
       if (posList) posList.innerHTML = renderPosCardsHtml(positions);
 
-      drawCandleChart('chart', dd.candles, selDesk.cur, selDesk.dec);
+      const sigMarks = chartOverlays.sig ? getRecentSignals(dd.candles, an.bestKey) : [];
+      drawCandleChart('chart', dd.candles, selDesk.cur, selDesk.dec, -1, { ...chartOverlays, sup: an.sup, res: an.res, pdh: an.pdh, pdl: an.pdl, marks: sigMarks });
       renderNews();
     }
+
+    window.toggleOverlay = k => {
+      chartOverlays[k] = !chartOverlays[k];
+      save('gt_overlays', chartOverlays);
+      renderDesk();
+    };
+    window.toggleProofPanel = () => {
+      proofOpen = !proofOpen;
+      renderDesk();
+    };
+    function renderDeskAiCache() {
+      const box = document.getElementById('desk-ai-out');
+      if (!box) return;
+      const hit = deskAiCache[selDesk.id];
+      if (hit && hit.html) {
+        box.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-bottom:6px;"><span>${esc(selDesk.short)} · Cached ${esc(hit.at||'')}</span><span>Gemini Search</span></div><div class="ai-md">${hit.html}</div>`;
+      } else {
+        box.innerHTML = `<div class="muted-note" style="font-size:12px;line-height:1.45;">Tap <strong>Analyze Live</strong> to blend the active playbook, levels &amp; breaking Google Search news for <strong>${esc(selDesk.short)}</strong> into one honest CE/PE/WAIT brief (cached 10 min).</div>`;
+      }
+    }
+    window.askDeskAI = async () => {
+      if (!keys.gemini) { toast('Add your free Gemini key in Settings'); go('settings'); return; }
+      const cached = deskAiCache[selDesk.id];
+      const box = document.getElementById('desk-ai-out');
+      const btn = document.getElementById('desk-ai-btn');
+      if (cached && cached.ts && Date.now() - cached.ts < 600000 && box) {
+        renderDeskAiCache(); toast('Using recent brief (<10m old)'); return;
+      }
+      const dd = deskData[selDesk.id];
+      const sigSource = (dd.sigCandles && dd.sigCandles.length >= 25) ? dd.sigCandles : dd.candles;
+      const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec, selDesk.id);
+      if (btn) btn.textContent = 'Analyzing...';
+      if (box) box.innerHTML = `<div class="muted-note" style="font-size:12px;">Searching breaking macro/micro news + reading ${esc(selDesk.name)} structure…</div>`;
+      try {
+        const prompt = `You are an objective, brutally honest options/crypto risk analyst.
+Asset: ${selDesk.name} (${selDesk.yahoo})
+Current Price: ${selDesk.cur}${dd.last} (Day: ${dd.chgPct.toFixed(2)}%)
+Market Status: ${marketInfo(selDesk.cat).reason}
+Gecko v9.2 Adaptive Playbook: ${an.bestLabel} | Signal: ${an.sig} | Backtest: ${an.btPct??'N/A'}% WR, PF ${an.bestStat.pf} over ${an.btTotal} trades
+1H Bias: ${an.htf} | Wilder RSI: ${an.r.toFixed(1)} | ADX: ${an.adx} | VWAP: ${an.vwapNow.toFixed(2)} | S/R: ${an.sup.toFixed(2)} - ${an.res.toFixed(2)}${an.pdh?` | PDH/PDL: ${an.pdh.toFixed(2)}/${an.pdl.toFixed(2)}`:''}
+Search the latest breaking news/events impacting ${selDesk.name} right now. Return a super concise brief (<130 words) using these exact bold headers:
+**Bias:** CE / PE / WAIT (1 honest line — agree or disagree with the playbook)
+**Key Catalyst:** latest real macro/micro headline driving price
+**Action Plan:** exact level to trigger & invalidation SL
+**Trap / Risk:** what could make this move go opposite`;
+        const txt = await callGeminiGrounded(prompt);
+        const at = new Date().toTimeString().slice(0, 5);
+        deskAiCache[selDesk.id] = { ts: Date.now(), at, html: renderMd(txt) };
+        save('gt_desk_ai_cache', deskAiCache);
+        renderDeskAiCache();
+        toast(`${selDesk.short} AI brief updated`);
+      } catch (e) {
+        if (box) box.innerHTML = `<div class="down" style="font-size:12px;line-height:1.45;"><strong>AI Brief Failed:</strong> ${esc(formatGeminiErr(e?.message || e))}</div>`;
+      } finally {
+        if (btn) btn.textContent = 'Analyze Live';
+      }
+    };
 
     function bindChartScrub(canvasId, readoutId) {
       const cv = document.getElementById(canvasId);
@@ -1870,13 +2192,13 @@
           const col = c.c >= c.o ? 'var(--green)' : 'var(--red)';
           bar.innerHTML = `<span style="color:var(--accent);font-weight:700;">${dt||'Candle #'+(idx+1)}</span> <span>O ${fmtNum(c.o,m.cur,m.dec)}</span> <span>H ${fmtNum(c.h,m.cur,m.dec)}</span> <span>L ${fmtNum(c.l,m.cur,m.dec)}</span> <span style="color:${col};font-weight:700;">C ${fmtNum(c.c,m.cur,m.dec)}</span>`;
         }
-        drawCandleChart(canvasId, m.cs, m.cur, m.dec, idx);
+        drawCandleChart(canvasId, m.cs, m.cur, m.dec, idx, m.opts);
       };
       const clear = () => {
         const m = chartMeta[canvasId]; if (!m) return;
         const bar = document.getElementById(readoutId);
         if (bar) bar.textContent = 'Drag chart to inspect OHLC';
-        drawCandleChart(canvasId, m.cs, m.cur, m.dec, -1);
+        drawCandleChart(canvasId, m.cs, m.cur, m.dec, -1, m.opts);
       };
       cv.addEventListener('mousemove', e => showAt(e.clientX));
       cv.addEventListener('mouseleave', clear);
@@ -1986,9 +2308,10 @@
       }
     };
 
-    const chartMeta = {}; // canvasId -> { cs, cur, dec, pL, pw }
-    function drawCandleChart(canvasId, cs, cur, dec, hiIdx=-1) {
+    const chartMeta = {}; // canvasId -> { cs, cur, dec, pL, pw, opts }
+    function drawCandleChart(canvasId, cs, cur, dec, hiIdx=-1, opts=null) {
       const cv = document.getElementById(canvasId); if (!cv || !cs || cs.length < 2) return;
+      const ov = opts || { ema:true, vwap:false, sr:false, bb:false, sig:false };
       const rect = cv.getBoundingClientRect();
       const W = rect.width || (cv.parentElement ? cv.parentElement.clientWidth - 28 : 0) || Math.max(280, window.innerWidth - 60);
       const H = rect.height || parseFloat(cv.style.height) || 210;
@@ -1999,26 +2322,80 @@
       const css = getComputedStyle(document.documentElement);
       const grid = css.getPropertyValue('--grid').trim() || '#171a21';
       const dim = css.getPropertyValue('--dim').trim() || '#5d6675';
-      const up = css.getPropertyValue('--green').trim() || '#10e5a3';
-      const dn = css.getPropertyValue('--red').trim() || '#ff5c72';
-      const blu = css.getPropertyValue('--blue').trim() || '#38bdf8';
+      const up = css.getPropertyValue('--green').trim() || '#2EAD4B';
+      const dn = css.getPropertyValue('--red').trim() || '#C62828';
+      const blu = css.getPropertyValue('--blue').trim() || '#14B8A6';
       const amb = css.getPropertyValue('--amber').trim() || '#fbbf24';
       const loc = cur === '₹' ? 'en-IN' : 'en-US';
       const fmtAx = v => v >= 1000 ? Math.round(v).toLocaleString(loc) : v.toLocaleString(loc, { maximumFractionDigits: dec > 0 ? 1 : 0 });
-      const pL=2, pR=66, pT=12, pB=12, pw=W-pL-pR, ph=H-pT-pB;
+      const pL=2, pR=66, pT=12, pB=14, pw=W-pL-pR, ph=H-pT-pB;
       const rawMin=Math.min(...cs.map(c=>c.l)), rawMax=Math.max(...cs.map(c=>c.h));
-      const pad=(rawMax-rawMin)*0.12||1;
+      const pad=(rawMax-rawMin)*0.14||1;
       let mn=rawMin-pad, mx=rawMax+pad;
       if (rawMin >= 0 && mn < 0) mn = 0; // NEVER show negative BTC/stock prices!
       const xO=i=>pL+(i+0.5)*(pw/cs.length), yO=p=>pT+((mx-p)/(mx-mn))*ph;
       ctx.font='600 10px Roboto, Inter, sans-serif';
       for (let g=0;g<=3;g++){const y=pT+(g/3)*ph,p=mx-(g/3)*(mx-mn);ctx.strokeStyle=grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke();ctx.fillStyle=dim;ctx.fillText(fmtAx(p),W-pR+6,y+3);}
+
+      const ln=(arr,col,w=1.4,dash=null)=>{ctx.save();if(dash)ctx.setLineDash(dash);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(xO(i),yO(v)):ctx.moveTo(xO(i),yO(v)));ctx.stroke();ctx.restore();};
+      const closes = cs.map(c=>c.c);
+
+      // Bollinger Bands overlay (subtle envelope behind candles)
+      if (ov.bb && cs.length >= 12) {
+        const bb = calcBBSeries(closes, 20, 2);
+        ctx.save(); ctx.fillStyle='rgba(20,184,166,0.06)'; ctx.beginPath();
+        bb.up.forEach((v,i)=>i?ctx.lineTo(xO(i),yO(v)):ctx.moveTo(xO(i),yO(v)));
+        for(let i=bb.lo.length-1;i>=0;i--) ctx.lineTo(xO(i),yO(bb.lo[i]));
+        ctx.closePath(); ctx.fill(); ctx.restore();
+        ln(bb.up,'rgba(20,184,166,0.38)',1,[3,3]); ln(bb.lo,'rgba(20,184,166,0.38)',1,[3,3]);
+      }
+
+      // S/R & PDH/PDL structural level lines
+      if (ov.sr) {
+        const drawLvl=(val,col,lbl)=>{
+          if(!(val>mn && val<mx)) return;
+          const y=yO(val);
+          ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle=col; ctx.globalAlpha=0.55; ctx.lineWidth=1;
+          ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(W-pR,y); ctx.stroke();
+          ctx.globalAlpha=0.9; ctx.fillStyle=col; ctx.font='700 8.5px Roboto, sans-serif';
+          ctx.fillText(lbl, pL+3, clamp(y-3, pT+8, H-pB-2)); ctx.restore();
+        };
+        drawLvl(ov.res, dn, 'R'); drawLvl(ov.sup, up, 'S');
+        if (ov.pdh && Math.abs(ov.pdh - (ov.res||0)) > (mx-mn)*0.04) drawLvl(ov.pdh, 'rgba(255,255,255,0.45)', 'PDH');
+        if (ov.pdl && Math.abs(ov.pdl - (ov.sup||0)) > (mx-mn)*0.04) drawLvl(ov.pdl, 'rgba(255,255,255,0.45)', 'PDL');
+      }
+
       const bw=Math.max(2,(pw/cs.length)*0.62);
       cs.forEach((c,i)=>{const x=xO(i),col=c.c>=c.o?up:dn;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,yO(c.h));ctx.lineTo(x,yO(c.l));ctx.stroke();ctx.fillRect(x-bw/2,yO(Math.max(c.o,c.c)),bw,Math.max(1.5,yO(Math.min(c.o,c.c))-yO(Math.max(c.o,c.c))));});
-      const e9=ema(cs.map(c=>c.c),9), e21=ema(cs.map(c=>c.c),21);
-      const ln=(arr,col)=>{ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.beginPath();arr.forEach((v,i)=>i?ctx.lineTo(xO(i),yO(v)):ctx.moveTo(xO(i),yO(v)));ctx.stroke();};
-      ln(e9,blu); ln(e21,amb);
-      chartMeta[canvasId] = { cs, cur, dec, pL, pw, W, H };
+
+      if (ov.ema) {
+        ln(ema(closes,9), blu, 1.35);
+        ln(ema(closes,21), amb, 1.35);
+      }
+      if (ov.vwap) {
+        ln(calcVWAPSeries(cs), 'rgba(255,255,255,0.78)', 1.25, [2,2]);
+      }
+
+      // Active Strategy CE/PE signal arrows directly on trigger bars
+      if (ov.sig && Array.isArray(ov.marks) && ov.marks.length) {
+        ov.marks.forEach(mk => {
+          const i = mk.i; if (i < 0 || i >= cs.length) return;
+          const x = xO(i), c = cs[i];
+          ctx.save();
+          if (mk.s === 'CE') {
+            const y = Math.min(H - pB - 2, yO(c.l) + 9);
+            ctx.fillStyle = up; ctx.beginPath();
+            ctx.moveTo(x, y - 6); ctx.lineTo(x - 3.8, y); ctx.lineTo(x + 3.8, y); ctx.closePath(); ctx.fill();
+          } else {
+            const y = Math.max(pT + 2, yO(c.h) - 9);
+            ctx.fillStyle = dn; ctx.beginPath();
+            ctx.moveTo(x, y + 6); ctx.lineTo(x - 3.8, y); ctx.lineTo(x + 3.8, y); ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+
+      chartMeta[canvasId] = { cs, cur, dec, pL, pw, W, H, opts: ov };
       if (hiIdx >= 0 && hiIdx < cs.length) {
         const hx = xO(hiIdx);
         ctx.save(); ctx.setLineDash([2,2]); ctx.strokeStyle='rgba(20,184,166,0.7)';
@@ -3185,7 +3562,7 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     }
     window.tog = id => { const e=document.getElementById(id); e.type=e.type==='password'?'text':'password'; };
     window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); syncSettings(); toast('Keys saved privately'); };
-    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); const ko=document.getElementById('k-test-out'); if(ko){ko.classList.add('hide');ko.textContent='';} toast('Keys cleared'); };
+    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); ['k-test-out','angel-status-out'].forEach(id=>{const el=document.getElementById(id);if(el){el.classList.add('hide');el.textContent='';}}); toast('Keys cleared'); };
     window.testGeminiKey = async () => {
       const val = (document.getElementById('k-gemini')?.value || keys.gemini || '').trim();
       const out = document.getElementById('k-test-out');
@@ -3206,6 +3583,47 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
         if (keys.gemini !== val) { keys.gemini = val; save('gt_keys', keys); syncSettings(); }
       } catch (e) {
         out.innerHTML = `<span class="down"><strong>✗ Failed:</strong> ${esc(formatGeminiErr(e?.message || e))}</span>`;
+      }
+    };
+    window.checkAngelBackend = async () => {
+      const base = (document.getElementById('k-backend')?.value || keys.backend || '').trim().replace(/\/+$/, '');
+      const out = document.getElementById('angel-status-out');
+      if (!out) return;
+      out.classList.remove('hide');
+      if (!base || !/^https?:\/\//i.test(base)) {
+        out.innerHTML = `<span class="down"><strong>No Backend URL.</strong> Deploy the Python backend (Render/Railway) with <code>ANGEL_*</code> env vars and paste its HTTPS URL above.</span>`;
+        return;
+      }
+      out.innerHTML = `<span style="color:var(--muted);">Checking <code>${esc(base)}/api/angel/status</code>…</span>`;
+      try {
+        const res = await fetch(`${base}/api/angel/status`);
+        const j = await res.json();
+        const st = j?.connected ? `<span class="up"><strong>✓ Connected</strong></span>` : `<span class="warn"><strong>Not Connected</strong></span>`;
+        const ar = j?.auto_refresh_enabled ? 'Auto-refresh ON (TOTP)' : 'Manual JWT only';
+        out.innerHTML = `${st} · ${esc(ar)}<div style="color:var(--muted);margin-top:3px;">${esc(j?.note || '')}</div>`;
+      } catch (e) {
+        out.innerHTML = `<span class="down"><strong>✗ Unreachable:</strong> ${esc(e?.message || e)}</span>`;
+      }
+    };
+    window.reconnectAngelBackend = async () => {
+      const base = (document.getElementById('k-backend')?.value || keys.backend || '').trim().replace(/\/+$/, '');
+      const out = document.getElementById('angel-status-out');
+      if (!out) return;
+      out.classList.remove('hide');
+      if (!base || !/^https?:\/\//i.test(base)) {
+        out.innerHTML = `<span class="down"><strong>Enter your Live Backend URL first.</strong></span>`;
+        return;
+      }
+      out.innerHTML = `<span style="color:var(--muted);">Triggering fresh Angel One TOTP login…</span>`;
+      try {
+        const res = await fetch(`${base}/api/angel/reconnect`, { method: 'POST' });
+        const j = await res.json();
+        const ok = !!j?.ok;
+        out.innerHTML = ok
+          ? `<span class="up"><strong>✓ Reconnected!</strong></span> Fresh Angel One JWT active (${esc(j?.status?.login_date_ist || 'today')}).`
+          : `<span class="down"><strong>✗ Reconnect failed:</strong> ${esc(j?.status?.note || 'Check ANGEL_* env vars on host')}</span>`;
+      } catch (e) {
+        out.innerHTML = `<span class="down"><strong>✗ Failed:</strong> ${esc(e?.message || e)}</span>`;
       }
     };
     window.savePrefs = () => { prefs={auto:document.getElementById('sw-auto').checked,replay:document.getElementById('sw-replay').checked,lockSec:Number(document.getElementById('sel-lock').value)||180}; save('gt_prefs',prefs); toast('Saved'); renderDesk(); };

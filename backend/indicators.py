@@ -182,6 +182,146 @@ def calc_bb_z(values: List[float], period: int = 20) -> float:
     return (values[-1] - mean) / std if std > 1e-9 else 0.0
 
 
+def select_best_strategy(candles: List[Dict[str, Any]], horizon: int = 4) -> Dict[str, Any]:
+    """Backtests 4 playbooks (PB, MR, SQ, MOM) on supplied candles and selects the best positive-edge strategy."""
+    n = len(candles)
+    if n < 70:
+        return {"best": "WAIT", "best_label": "Low Data", "stats": {}, "current_signal": "WAIT"}
+    closes = [c["c"] for c in candles]
+    e9 = calc_ema(closes, 9)
+    e21 = calc_ema(closes, 21)
+    e50 = calc_ema(closes, 50)
+    bb = calc_bollinger(closes, 20, 2.0)
+
+    # Precompute Wilder RSI, ADX, ATR, BB-z & BB-width
+    rsis = [50.0] * n
+    gains = sum(max(0.0, closes[i] - closes[i - 1]) for i in range(1, 15))
+    losses = sum(max(0.0, closes[i - 1] - closes[i]) for i in range(1, 15))
+    ag, al = gains / 14.0, losses / 14.0
+    rsis[14] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+    for i in range(15, n):
+        d = closes[i] - closes[i - 1]
+        ag = (ag * 13.0 + (d if d > 0 else 0.0)) / 14.0
+        al = (al * 13.0 + (-d if d < 0 else 0.0)) / 14.0
+        rsis[i] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+
+    atrs = [closes[0] * 0.005] * n
+    tr_s = 0.0
+    for i in range(1, n):
+        pc = candles[i - 1]["c"]
+        tr = max(candles[i]["h"] - candles[i]["l"], abs(candles[i]["h"] - pc), abs(candles[i]["l"] - pc))
+        if i <= 14:
+            tr_s += tr
+            atrs[i] = tr_s / i
+        else:
+            atrs[i] = (atrs[i - 1] * 13.0 + tr) / 14.0
+
+    adx_s = [20.0] * n
+    pdi_s = [20.0] * n
+    mdi_s = [20.0] * n
+    s_tr = s_p = s_m = 0.0
+    dxs: List[float] = []
+    adx_v = 20.0
+    for i in range(1, n):
+        up = candles[i]["h"] - candles[i - 1]["h"]
+        dn = candles[i - 1]["l"] - candles[i]["l"]
+        pd = up if (up > dn and up > 0) else 0.0
+        md = dn if (dn > up and dn > 0) else 0.0
+        pc = candles[i - 1]["c"]
+        tr = max(candles[i]["h"] - candles[i]["l"], abs(candles[i]["h"] - pc), abs(candles[i]["l"] - pc))
+        if i <= 14:
+            s_tr += tr; s_p += pd; s_m += md
+        else:
+            s_tr = s_tr - s_tr / 14.0 + tr
+            s_p = s_p - s_p / 14.0 + pd
+            s_m = s_m - s_m / 14.0 + md
+        if i >= 14:
+            pdi = 100.0 * s_p / (s_tr or 1e-9)
+            mdi = 100.0 * s_m / (s_tr or 1e-9)
+            dx = 100.0 * abs(pdi - mdi) / max(pdi + mdi, 1e-9)
+            dxs.append(dx)
+            if len(dxs) == 14:
+                adx_v = sum(dxs) / 14.0
+            elif len(dxs) > 14:
+                adx_v = (adx_v * 13.0 + dx) / 14.0
+            adx_s[i] = clamp(adx_v, 0.0, 100.0)
+            pdi_s[i] = pdi
+            mdi_s[i] = mdi
+
+    bb_z = [0.0] * n
+    bb_w = [0.0] * n
+    for i in range(19, n):
+        mid = bb["mid"][i]
+        sd = (bb["upper"][i] - mid) / 2.0
+        bb_z[i] = (closes[i] - mid) / sd if sd > 1e-9 else 0.0
+        bb_w[i] = (4.0 * sd) / mid if mid > 0 else 0.0
+
+    def sig_at(i: int, st: str) -> str:
+        c0, cp = candles[i], candles[i - 1]
+        last, prev = c0["c"], cp["c"]
+        r, rp, a, atr = rsis[i], rsis[i - 1], adx_s[i], atrs[i]
+        z, zp = bb_z[i], bb_z[i - 1]
+        if st == "PB":
+            if a < 18: return "WAIT"
+            e50p = e50[max(0, i - 8)]
+            if e21[i] > e50[i] >= e50p and last > e50[i] and (abs(prev - e21[i]) <= atr * 1.1 or c0["l"] <= e21[i] * 1.003) and last > prev and 44 <= r <= 67 and r > rp:
+                return "CE"
+            if e21[i] < e50[i] <= e50p and last < e50[i] and (abs(prev - e21[i]) <= atr * 1.1 or c0["h"] >= e21[i] * 0.997) and last < prev and 33 <= r <= 56 and r < rp:
+                return "PE"
+        elif st == "MR":
+            if a > 36: return "WAIT"
+            rng = max(c0["h"] - c0["l"], 1e-9)
+            lw = (min(c0["o"], c0["c"]) - c0["l"]) / rng
+            uw = (c0["h"] - max(c0["o"], c0["c"])) / rng
+            if (zp <= -1.55 or z <= -1.55) and (r <= 39 or rp <= 35) and (last > prev or lw >= 0.40):
+                return "CE"
+            if (zp >= 1.55 or z >= 1.55) and (r >= 61 or rp >= 65) and (last < prev or uw >= 0.40):
+                return "PE"
+        elif st == "SQ":
+            if i < 50: return "WAIT"
+            ws = sorted(bb_w[i - 30 : i])
+            th = ws[int(len(ws) * 0.35)]
+            if not (bb_w[i - 1] <= th or bb_w[i - 2] <= th):
+                return "WAIT"
+            hi10 = max(x["h"] for x in candles[i - 10 : i])
+            lo10 = min(x["l"] for x in candles[i - 10 : i])
+            if last > hi10: return "CE"
+            if last < lo10: return "PE"
+        elif st == "MOM":
+            if a < 20 or r > 70 or r < 30 or abs(z) >= 1.8:
+                return "WAIT"
+            if last > e9[i] > e21[i] > e50[i] and pdi_s[i] > mdi_s[i] and r >= 53:
+                return "CE"
+            if last < e9[i] < e21[i] < e50[i] and mdi_s[i] > pdi_s[i] and r <= 47:
+                return "PE"
+        return "WAIT"
+
+    labels = {"PB": "Pullback", "MR": "Mean Rev", "SQ": "Squeeze", "MOM": "Momentum"}
+    stats: Dict[str, Any] = {}
+    for st in ("PB", "MR", "SQ", "MOM"):
+        wins = losses = 0
+        gw = gl = 0.0
+        for i in range(55, n - horizon, 2):
+            s = sig_at(i, st)
+            if s == "WAIT":
+                continue
+            ret = ((closes[i + horizon] - closes[i]) / max(closes[i], 1e-9)) * (1.0 if s == "CE" else -1.0)
+            if ret > 0:
+                wins += 1; gw += ret
+            else:
+                losses += 1; gl += abs(ret)
+        tot = wins + losses
+        wr = round((wins / tot) * 100.0) if tot else 0
+        pf = round(gw / gl, 2) if gl > 1e-9 else (9.9 if gw > 0 else 0.0)
+        stats[st] = {"trades": tot, "wins": wins, "wr": wr, "pf": pf, "sig_now": sig_at(n - 1, st)}
+
+    eligible = [(k, v) for k, v in stats.items() if v["trades"] >= 10 and v["pf"] >= 1.05]
+    if eligible:
+        best_k, best_v = max(eligible, key=lambda kv: kv[1]["pf"] * (0.7 + kv[1]["wr"] / 200.0))
+        return {"best": best_k, "best_label": labels[best_k], "stats": stats, "current_signal": best_v["sig_now"]}
+    return {"best": "WAIT", "best_label": "No Edge", "stats": stats, "current_signal": "WAIT"}
+
+
 def calc_pivots(high: float, low: float, close: float, dec: int) -> Dict[str, float]:
     p = (high + low + close) / 3.0
     r1 = 2 * p - low
@@ -476,4 +616,5 @@ def compute_micro_and_outlook(
             "bb_lower": [round(x, asset["dec"]) for x in bb["lower"]],
         },
         "outlook": outlook,
+        "adaptive": select_best_strategy(candles),
     }
