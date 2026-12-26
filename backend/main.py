@@ -216,6 +216,12 @@ async def angel_quotes():
     return engine.angel.fetch_live_quotes()
 
 
+@app.post("/api/angel/reconnect")
+async def angel_reconnect():
+    ok = engine.angel.connect(force=True)
+    return {"ok": ok, "status": engine.angel.status()}
+
+
 @app.post("/api/config")
 async def update_config(req: ConfigReq):
     for k, v in req.model_dump(exclude_none=True).items():

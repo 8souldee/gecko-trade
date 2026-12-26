@@ -796,10 +796,10 @@
         <div class="field">
           <label for="k-gemini">Gemini API Key (Free — Google AI Studio)</label>
           <div class="flex-row">
-            <input id="k-gemini" type="password" class="input mono" placeholder="AIza..." />
+            <input id="k-gemini" type="password" class="input mono" placeholder="Paste AI Studio key (AQ... or AIza...)" />
             <button class="btn btn-sec" style="padding:10px 12px;flex-shrink:0;" onclick="tog('k-gemini')">Show</button>
           </div>
-          <div style="font-size:11px;color:var(--dim);margin-top:4px;">Uses <code>gemini-3.5-flash-lite</code> with live Google Search grounding for real Fundamentals, Financials &amp; IPO status.</div>
+          <div style="font-size:11px;color:var(--dim);margin-top:4px;">Uses <code>x-goog-api-key</code> header with fallback across <code>gemini-3.5-flash-lite</code> → <code>gemini-flash-lite-latest</code> → <code>gemini-3.6-flash</code>. Note: Google auto-blocks keys pasted in chat — generate a fresh key and paste only here.</div>
         </div>
         <div class="field">
           <label for="k-angel">Angel One SmartAPI Key (Optional)</label>
@@ -808,16 +808,18 @@
         <div class="field">
           <label for="k-client">Angel One Client Code (Optional)</label>
           <input id="k-client" type="text" class="input mono" placeholder="e.g. A123456" />
-          <div style="font-size:11px;color:var(--dim);margin-top:4px;">YES — Angel One SmartAPI gives free real-time NIFTY, BANK NIFTY, SENSEX &amp; NSE quotes! For safety, keep your PIN &amp; TOTP secret only in the Python backend env vars (<code>ANGEL_*</code>), never in chat or public repos.</div>
+          <div style="font-size:11px;color:var(--dim);margin-top:4px;">Angel One JWT sessions expire <strong>daily at midnight IST</strong> — that's why a key alone shows "expired". For live auto-refreshing NSE/BSE/F&amp;O quotes, set <code>ANGEL_API_KEY</code>, <code>ANGEL_CLIENT_CODE</code>, <code>ANGEL_PIN</code>, and <code>ANGEL_TOTP_SECRET</code> on your hosted Python backend (supports <code>POST /api/angel/reconnect</code>). Never share PIN/TOTP in chat or Git.</div>
         </div>
         <div class="field">
           <label for="k-backend">Live Backend URL (Optional — for Angel One / WebSocket)</label>
           <input id="k-backend" type="url" class="input mono" placeholder="https://your-gecko-backend.onrender.com" />
         </div>
-        <div class="btn-row">
-          <button class="btn btn-buy" onclick="saveKeys()">Save Keys</button>
-          <button class="btn btn-sec" onclick="clearKeys()">Clear</button>
+        <div style="display:grid;grid-template-columns:1.15fr 1.15fr 0.7fr;gap:8px;">
+          <button class="btn btn-buy" style="padding:11px 6px;" onclick="saveKeys()">Save Keys</button>
+          <button class="btn btn-sec" style="padding:11px 6px;" onclick="testGeminiKey()">Test Gemini</button>
+          <button class="btn btn-sec" style="padding:11px 6px;" onclick="clearKeys()">Clear</button>
         </div>
+        <div id="k-test-out" class="hide" style="margin-top:9px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;line-height:1.4;"></div>
       </div>
 
       <div class="sec">
@@ -1481,7 +1483,7 @@
       try {
         const d = await fetchYahoo(a.yahoo, '15m', '5d');
         if (d.candles && d.candles.length >= 15) {
-          deskData[a.id].sigCandles = d.candles.slice(-52);
+          deskData[a.id].sigCandles = d.candles.slice(-260);
           deskData[a.id].sigReady = true;
           if (curTab === 'desk' && selDesk.id === a.id) renderDesk();
         }
@@ -1506,7 +1508,7 @@
           candleCache[a.id + ':' + tfId] = keepCs;
           deskData[a.id] = {
             candles: keepCs,
-            sigCandles: (tfId === '15m' && agg.length >= 15) ? agg.slice(-52) : (prevEntry.sigCandles || keepCs),
+            sigCandles: (tfId === '15m' && agg.length >= 15) ? agg.slice(-260) : (prevEntry.sigCandles || keepCs),
             sigReady: (tfId === '15m' && agg.length >= 15) ? true : !!prevEntry.sigReady,
             tfId,
             last: d.price, prev: d.prev || d.price,
@@ -1524,50 +1526,127 @@
       }
     }
 
-    // ================== TECHNICAL ANALYSIS & HONEST NEXT-DAY PLAN ==================
+    // ================== TECHNICAL ANALYSIS (WILDER v9.1) & LIVE BACKTEST ==================
     function ema(arr, n) { const k = 2/(n+1), out = [arr[0]]; for (let i=1;i<arr.length;i++) out.push(arr[i]*k + out[i-1]*(1-k)); return out; }
-    function rsi(arr, n=14) { if (arr.length < 3) return 50; let g=0,l=0; for (let i=Math.max(1,arr.length-n);i<arr.length;i++){ const d=arr[i]-arr[i-1]; if(d>=0)g+=d; else l-=d; } return l===0?100:100-100/(1+g/l); }
-    function calcADX(cs, n=14) {
-      if (cs.length < n + 2) return 22;
-      let pdm=0, mdm=0, tr=0;
-      for (let i=cs.length-n;i<cs.length;i++){
-        const up=cs[i].h-cs[i-1].h, dn=cs[i-1].l-cs[i].l;
-        pdm += (up>dn && up>0) ? up : 0; mdm += (dn>up && dn>0) ? dn : 0;
-        tr += Math.max(cs[i].h-cs[i].l, Math.abs(cs[i].h-cs[i-1].c), Math.abs(cs[i].l-cs[i-1].c));
+    function rsi(arr, n=14) {
+      if (arr.length < n + 1) return 50;
+      let g = 0, l = 0;
+      for (let i = 1; i <= n; i++) { const d = arr[i] - arr[i-1]; if (d >= 0) g += d; else l -= d; }
+      let avgG = g / n, avgL = l / n;
+      for (let i = n + 1; i < arr.length; i++) {
+        const d = arr[i] - arr[i-1];
+        avgG = (avgG * (n - 1) + (d > 0 ? d : 0)) / n;
+        avgL = (avgL * (n - 1) + (d < 0 ? -d : 0)) / n;
       }
-      const pdi=100*pdm/(tr||1e-6), mdi=100*mdm/(tr||1e-6);
-      return clamp(100*Math.abs(pdi-mdi)/Math.max(pdi+mdi,1e-6), 0, 100);
+      return avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+    }
+    function calcADXWilder(cs, n=14) {
+      if (cs.length < n * 2) return { adx: 20, pdi: 20, mdi: 20 };
+      const trs = [], pdms = [], mdms = [];
+      for (let i = 1; i < cs.length; i++) {
+        const up = cs[i].h - cs[i-1].h, dn = cs[i-1].l - cs[i].l;
+        pdms.push((up > dn && up > 0) ? up : 0);
+        mdms.push((dn > up && dn > 0) ? dn : 0);
+        trs.push(Math.max(cs[i].h - cs[i].l, Math.abs(cs[i].h - cs[i-1].c), Math.abs(cs[i].l - cs[i-1].c)));
+      }
+      let sTr = trs.slice(0, n).reduce((a,b) => a + b, 0);
+      let sP = pdms.slice(0, n).reduce((a,b) => a + b, 0);
+      let sM = mdms.slice(0, n).reduce((a,b) => a + b, 0);
+      const dxs = [];
+      let pdi = 0, mdi = 0;
+      for (let i = n; i < trs.length; i++) {
+        if (i > n) { sTr = sTr - sTr/n + trs[i]; sP = sP - sP/n + pdms[i]; sM = sM - sM/n + mdms[i]; }
+        pdi = 100 * sP / (sTr || 1e-6);
+        mdi = 100 * sM / (sTr || 1e-6);
+        dxs.push(100 * Math.abs(pdi - mdi) / Math.max(pdi + mdi, 1e-6));
+      }
+      if (!dxs.length) return { adx: 20, pdi, mdi };
+      const initN = Math.min(n, dxs.length);
+      let adx = dxs.slice(0, initN).reduce((a,b) => a + b, 0) / initN;
+      for (let i = initN; i < dxs.length; i++) adx = (adx * (n - 1) + dxs[i]) / n;
+      return { adx: clamp(adx, 0, 100), pdi, mdi };
+    }
+    function calcBBZ(closes, n=20) {
+      const sl = closes.slice(-n);
+      const mean = sl.reduce((a,b) => a + b, 0) / (sl.length || 1);
+      const sd = Math.sqrt(sl.reduce((a,b) => a + (b-mean)*(b-mean), 0) / (sl.length || 1));
+      return sd > 1e-8 ? (closes.at(-1) - mean) / sd : 0;
+    }
+    function calcCoreSignal(cs, last) {
+      const closes = cs.map(c => c.c);
+      const e9 = ema(closes, 9), e21 = ema(closes, 21), e50 = ema(closes, Math.min(50, closes.length));
+      const e12 = ema(closes, 12), e26 = ema(closes, 26);
+      const macdLine = e12.map((v, i) => v - e26[i]);
+      const macdSig = ema(macdLine, 9);
+      const macdHist = macdLine.at(-1) - macdSig.at(-1);
+      const macdPrev = macdLine.length >= 2 ? macdLine.at(-2) - macdSig.at(-2) : macdHist;
+      const r = rsi(closes, 14);
+      const { adx, pdi, mdi } = calcADXWilder(cs, 14);
+      const bbZ = calcBBZ(closes, 20);
+      // 5 independent non-duplicated votes (-5..+5)
+      const v1 = (last > e9.at(-1) && e9.at(-1) >= e21.at(-1)) ? 1 : (last < e9.at(-1) && e9.at(-1) <= e21.at(-1)) ? -1 : 0;
+      const v2 = last > e50.at(-1) ? 1 : -1;
+      const v3 = adx >= 18 ? (pdi > mdi ? 1 : -1) : 0;
+      const v4 = (macdHist > 0 && macdHist >= macdPrev) ? 1 : (macdHist < 0 && macdHist <= macdPrev) ? -1 : 0;
+      const v5 = (r >= 53 && r <= 70) ? 1 : (r <= 47 && r >= 30) ? -1 : 0;
+      const votes = [v1, v2, v3, v4, v5];
+      const bull = votes.filter(v => v === 1).length, bear = votes.filter(v => v === -1).length;
+      const score = bull - bear;
+      const overbought = (r >= 70 && bbZ >= 1.7) || r >= 76;
+      const oversold = (r <= 30 && bbZ <= -1.7) || r <= 24;
+      const chop = adx < 18;
+      let sig = 'WAIT', regime = 'MIXED';
+      if (overbought) { sig = 'WAIT'; regime = 'OVERBOUGHT'; }
+      else if (oversold) { sig = 'WAIT'; regime = 'OVERSOLD'; }
+      else if (chop) { sig = 'WAIT'; regime = 'CHOP'; }
+      else if (score >= 3) { sig = 'CE'; regime = 'TREND UP'; }
+      else if (score <= -3) { sig = 'PE'; regime = 'TREND DN'; }
+      return { e9, e21, r, adx: Math.round(adx), pdi, mdi, bbZ, macdHist, macdPrev, bull, bear, score, sig, regime, chop, overbought, oversold };
+    }
+    function calcLiveBacktest(cs) {
+      if (!cs || cs.length < 62) return { btWins: 0, btTotal: 0, btPct: null };
+      let wins = 0, total = 0;
+      for (let i = 50; i < cs.length - 4; i += 4) {
+        const sub = cs.slice(0, i + 1);
+        const s = calcCoreSignal(sub, cs[i].c).sig;
+        if (s === 'WAIT') continue;
+        const fwd = cs[i + 4].c - cs[i].c;
+        total++;
+        if ((s === 'CE' && fwd > 0) || (s === 'PE' && fwd < 0)) wins++;
+      }
+      return { btWins: wins, btTotal: total, btPct: total ? Math.round((wins / total) * 100) : null };
     }
 
     function analyzeCandles(cs, last, step=50, cur='₹', dec=2) {
-      const closes = cs.map(c => c.c);
-      const e9 = ema(closes, 9), e21 = ema(closes, 21), e50 = ema(closes, Math.min(35, closes.length));
-      const r = rsi(closes, 14), adx = Math.round(calcADX(cs, 14));
+      const core = calcCoreSignal(cs, last);
+      const bt = calcLiveBacktest(cs);
       const atr = cs.slice(-14).reduce((s, c) => s + (c.h - c.l), 0) / Math.max(1, Math.min(14, cs.length)) || last * 0.008;
       const rec = cs.slice(-20);
       const sup = Math.min(...rec.map(c => c.l)), res = Math.max(...rec.map(c => c.h));
 
-      const votes = [
-        last > e9.at(-1) ? 1 : -1,
-        e9.at(-1) > e21.at(-1) ? 1 : -1,
-        last > e50.at(-1) ? 1 : -1,
-        r >= 53 ? 1 : r <= 47 ? -1 : 0,
-        last > cs[Math.max(0, cs.length-5)].c ? 1 : -1,
-        adx >= 20 ? (e9.at(-1) > e21.at(-1) ? 1 : -1) : 0,
-      ];
-      const bull = votes.filter(v => v === 1).length, bear = votes.filter(v => v === -1).length;
-      const score = bull - bear; // -6..+6
-      const chop = adx < 18;
-      let sig = 'WAIT', conf = 54;
-      if (!chop && score >= 3) { sig = 'CE'; conf = Math.min(86, 58 + score * 5); }
-      else if (!chop && score <= -3) { sig = 'PE'; conf = Math.min(86, 58 + Math.abs(score) * 5); }
-      const grade = sig === 'WAIT' ? 'WAIT' : (conf >= 76 && !chop) ? 'A' : conf >= 66 ? 'B' : 'C';
+      let { sig, regime } = core;
+      // Whipsaw protection: if this asset's recent 15m trend calls hit <43% over >=10 trades, hold WAIT!
+      const whipsaw = bt.btTotal >= 10 && bt.btPct !== null && bt.btPct < 43;
+      if (sig !== 'WAIT' && whipsaw) {
+        sig = 'WAIT';
+        regime = 'WHIPSAW';
+      }
+      // Honest calibrated confidence (never fake 86% on ~50-56% short-term noise!)
+      let conf = 50;
+      if (sig !== 'WAIT') {
+        const btAdj = bt.btTotal >= 8 && bt.btPct !== null ? clamp((bt.btPct - 50) * 0.35, -6, 8) : 0;
+        const adxAdj = clamp((core.adx - 18) * 0.25, 0, 5);
+        conf = Math.round(clamp(50 + Math.abs(core.score) * 3.0 + adxAdj + btAdj, 52, 72));
+      } else {
+        conf = Math.round(clamp(46 + Math.abs(core.score) * 1.5, 45, 55));
+      }
+      const grade = sig === 'WAIT' ? 'WAIT' : (conf >= 66 && core.adx >= 25 && (bt.btPct === null || bt.btPct >= 52)) ? 'A' : conf >= 60 ? 'B' : 'C';
       const atm = Math.round(last / step) * step;
       const prem = Math.round(Math.max(step * 0.35, atr * 0.45));
       const triggerUp = Math.round((last + atr * 0.35) * 100) / 100;
       const triggerDn = Math.round((last - atr * 0.35) * 100) / 100;
-      const gapRisk = adx < 18 ? 'HIGH' : (Math.abs(r - 50) > 20 ? 'HIGH' : 'MODERATE');
-      return { e9, e21, r, adx, atr, sup, res, bull, bear, agree: Math.max(bull, bear), sig, conf, grade, atm, prem, triggerUp, triggerDn, gapRisk, chop };
+      const gapRisk = (core.chop || whipsaw || core.overbought || core.oversold) ? 'HIGH' : (Math.abs(core.r - 50) > 18 ? 'HIGH' : 'MODERATE');
+      return { ...core, ...bt, sig, regime, whipsaw, atr, sup, res, agree: Math.max(core.bull, core.bear), conf, grade, atm, prem, triggerUp, triggerDn, gapRisk };
     }
 
     // ================== DESK RENDER ==================
@@ -1639,8 +1718,7 @@
         try {
           const d = await fetchYahoo(a.yahoo, '1d', '1mo');
           if (d.price > 0) {
-            candleCache[a.id + ':' + tfId] = keepCs;
-          deskData[a.id] = {
+            deskData[a.id] = {
               candles: d.candles.length >= 10 ? d.candles.slice(-45) : deskData[a.id].candles,
               last: d.price, prev: d.prev || d.price,
               chgPct: d.chgPct || (((d.price-(d.prev||d.price))/(d.prev||1))*100),
@@ -1693,14 +1771,15 @@
       // LOCK signal engine to consistent 15m sigCandles so zooming chart NEVER randomly flips CE/PE!
       const sigSource = (dd.sigCandles && dd.sigCandles.length >= 12) ? dd.sigCandles : dd.candles;
       const an = analyzeCandles(sigSource, dd.last, selDesk.step, selDesk.cur, selDesk.dec);
-      // Blend live micro/macro news reaction gently into confidence (+/- 6 max)
-      const nAdj = Math.round(clamp(newsMoodScore / 18, -6, 6));
-      const adjConf = clamp(an.conf + (an.sig === 'CE' ? nAdj : an.sig === 'PE' ? -nAdj : 0), 40, 90);
+      // Blend live micro/macro news reaction gently into confidence (+/- 4 max, cap 74% — never fake 86%!)
+      const nAdj = Math.round(clamp(newsMoodScore / 22, -4, 4));
+      const adjConf = an.sig === 'WAIT' ? an.conf : clamp(an.conf + (an.sig === 'CE' ? nAdj : -nAdj), 50, 74);
       const sb = document.getElementById('sig-badge');
-      sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.chop ? 'CHOP' : adjConf+'%'}`;
+      sb.textContent = an.sig === 'CE' ? `CE · ${adjConf}%` : an.sig === 'PE' ? `PE · ${adjConf}%` : `WAIT · ${an.regime}`;
       sb.className = `badge ${an.sig==='CE'?'b-green':an.sig==='PE'?'b-red':'b-amber'}`;
       renderTfBar('desk-tf-bar', deskTf, 'setDeskTf');
-      document.getElementById('sig-sub').textContent = '15m Signal · ' + getTf(deskTf).lbl + ' Chart';
+      const btTag = an.btTotal >= 5 ? ` · 5D Acc ${an.btPct}%` : '';
+      document.getElementById('sig-sub').textContent = `15m Wilder${btTag} · ${getTf(deskTf).lbl} Chart`;
 
       document.getElementById('sr-line').textContent = `S ${fmtNum(an.sup,selDesk.cur,0)} · R ${fmtNum(an.res,selDesk.cur,0)}`;
       document.getElementById('hl-line').textContent = `L ${fmtNum(dd.lo,selDesk.cur,0)} · H ${fmtNum(dd.hi,selDesk.cur,0)}`;
@@ -1727,29 +1806,29 @@
             <div class="mono" style="font-size:10.5px;color:var(--muted);">Tgt ${fmtNum(peTgt,selDesk.cur,0)} · SL ${fmtNum(an.triggerUp,selDesk.cur,0)}</div>
           </div>
         </div>
-        <div style="font-size:11px;color:var(--dim);margin-top:7px;">Skip open if &gt;1% gap against bias. Wait for 15m candle close.</div>
+        <div style="font-size:11px;color:var(--dim);margin-top:7px;">${an.whipsaw ? 'Whipsaw guard active: recent 15m trend hit rate &lt;43% — wait for cleaner break.' : an.overbought ? 'Overbought guard active: avoid chasing CE at top.' : an.oversold ? 'Oversold guard active: avoid chasing PE at bottom.' : 'Skip open if &gt;1% gap against bias. Wait for 15m candle close.'}</div>
       `;
 
       document.getElementById('m-grade').textContent = an.grade;
-      document.getElementById('m-agree').textContent = `${an.agree}/6`;
+      document.getElementById('m-agree').textContent = `${an.agree}/5`;
       document.getElementById('m-rsi').textContent = an.r.toFixed(0);
       document.getElementById('m-adx').textContent = an.adx;
       document.getElementById('opt-line').textContent = `ATM ${an.atm} (~${selDesk.cur}${an.prem})`;
 
-      // 4 Edge Tiles: EMA Trend, RSI Mom, ADX Strength, Live News
-      const emaBull = an.e9.at(-1) > an.e21.at(-1);
-      const rsiLbl = an.r >= 58 ? 'BULLISH' : an.r <= 42 ? 'BEARISH' : 'NEUTRAL';
-      const rsiCls = an.r >= 58 ? 'up' : an.r <= 42 ? 'down' : 'warn';
-      const adxLbl = an.adx >= 25 ? 'STRONG' : an.adx >= 18 ? 'MODERATE' : 'CHOP';
-      const adxCls = an.adx >= 25 ? 'up' : an.adx >= 18 ? 'warn' : 'down';
+      // 4 Honest Edge Tiles: Regime, Wilder RSI / BB-Z, Live 5D Backtest, News Mood
+      const regCls = an.regime === 'TREND UP' ? 'up' : an.regime === 'TREND DN' ? 'down' : 'warn';
+      const rsiLbl = an.overbought ? 'OVERBOUGHT' : an.oversold ? 'OVERSOLD' : an.r >= 55 ? 'BULL' : an.r <= 45 ? 'BEAR' : 'NEUTRAL';
+      const rsiCls = an.overbought || an.oversold ? 'warn' : an.r >= 55 ? 'up' : an.r <= 45 ? 'down' : 'warn';
+      const btStr = an.btTotal >= 5 ? `${an.btPct}% (${an.btWins}/${an.btTotal})` : 'LOW DATA';
+      const btCls = an.btTotal < 5 ? 'warn' : an.btPct >= 55 ? 'up' : an.btPct >= 45 ? 'warn' : 'down';
       const nmLbl = newsMoodScore >= 15 ? `BULL (${newsMoodScore>0?'+':''}${newsMoodScore})` : newsMoodScore <= -15 ? `BEAR (${newsMoodScore})` : `MIXED (${newsMoodScore>0?'+':''}${newsMoodScore})`;
       const nmCls = newsMoodScore >= 15 ? 'up' : newsMoodScore <= -15 ? 'down' : 'warn';
       const et = document.getElementById('edge-tiles');
       if (et) {
         et.innerHTML = [
-          ['EMA 9/21', emaBull ? 'UP TREND' : 'DN TREND', emaBull ? 'up' : 'down'],
-          ['Momentum', `${rsiLbl} ${an.r.toFixed(0)}`, rsiCls],
-          ['Strength', `${adxLbl} ${an.adx}`, adxCls],
+          ['Regime', an.regime, regCls],
+          ['Wilder RSI', `${rsiLbl} ${an.r.toFixed(0)}`, rsiCls],
+          ['5D Acc', btStr, btCls],
           ['News Edge', nmLbl, nmCls],
         ].map(([k, v, c]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 9px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;"><span style="color:var(--muted);">${k}</span><span class="mono ${c}" style="font-weight:700;">${v}</span></div>`).join('');
       }
@@ -2563,34 +2642,88 @@
       });
     }
 
-    // Gemini 3.5 Flash-Lite with Google Search Grounding (auto-falls back if grounding restricted!)
-    async function callGeminiGrounded(prompt) {
-      if (!keys.gemini) throw new Error('Add your free Gemini API key in Settings first.');
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(keys.gemini)}`;
-      const post = async body => {
-        if (window.GeckoNet && typeof window.GeckoNet.postAsync === 'function') {
-          const txt = await new Promise((resolve, reject) => {
-            const id = 'p' + (__gnSeq++);
-            const timer = setTimeout(() => { if (__gnPending[id]) { delete __gnPending[id]; reject(new Error('AI timeout')); } }, 22000);
-            __gnPending[id] = { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } };
-            try { window.GeckoNet.postAsync(url, JSON.stringify(body), id); } catch (e) { clearTimeout(timer); delete __gnPending[id]; reject(e); }
-          });
-          return JSON.parse(txt);
-        }
-        if (window.GeckoNet && typeof window.GeckoNet.post === 'function') {
-          const r = window.GeckoNet.post(url, JSON.stringify(body));
-          if (!r || r.startsWith('ERR:')) throw new Error(r || 'Network error');
-          return JSON.parse(r);
-        }
-        const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-        return res.json();
-      };
-      let data = await post({ contents:[{ parts:[{ text: prompt }] }], tools:[{ google_search: {} }] });
-      if (data?.error && /search|tool|ground/i.test(data.error.message || '')) {
-        data = await post({ contents:[{ parts:[{ text: prompt }] }] });
+    const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.6-flash'];
+    function formatGeminiErr(raw) {
+      const s = String(raw || 'Unknown error');
+      if (/leaked|reported as leaked/i.test(s)) return 'Key blocked (leaked): Google auto-disables keys pasted in chat. Create a fresh key in Google AI Studio and paste it only in Settings.';
+      if (/API_KEY_INVALID|API key not valid|invalid.*key|HTTP 401/i.test(s)) return 'Invalid Gemini key. Check for extra spaces or generate a fresh AQ./AIza key in Google AI Studio.';
+      if (/HTTP 403|PERMISSION_DENIED/i.test(s)) return 'Key forbidden/revoked (HTTP 403). Generate a fresh key in Google AI Studio (keys pasted in chat are auto-blocked).';
+      if (/RESOURCE_EXHAUSTED|HTTP 429|quota/i.test(s)) return 'Free Gemini quota hit for now (HTTP 429). Wait a minute and retry.';
+      return s.replace(/^ERR:/, '');
+    }
+    async function geminiHttpPost(url, apiKey, body) {
+      const payload = JSON.stringify(body);
+      if (window.GeckoNet && typeof window.GeckoNet.postGeminiAsync === 'function') {
+        const txt = await new Promise((resolve, reject) => {
+          const id = 'pg' + (__gnSeq++);
+          const timer = setTimeout(() => { if (__gnPending[id]) { delete __gnPending[id]; reject(new Error('AI request timed out (25s)')); } }, 25000);
+          __gnPending[id] = { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } };
+          try { window.GeckoNet.postGeminiAsync(url, apiKey, payload, id); } catch (e) { clearTimeout(timer); delete __gnPending[id]; reject(e); }
+        });
+        if (!txt || txt.startsWith('ERR:')) throw new Error(txt || 'Empty native response');
+        return JSON.parse(txt);
       }
-      if (data?.error) throw new Error(data.error.message || 'API error');
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: payload
+      });
+      const txt = await res.text();
+      let json = null;
+      try { json = txt ? JSON.parse(txt) : null; } catch {}
+      if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}: ${(txt || '').slice(0, 180)}`);
+      if (!json) throw new Error('Empty JSON response from Gemini');
+      return json;
+    }
+    async function geminiHttpGet(url, apiKey) {
+      if (window.GeckoNet && typeof window.GeckoNet.getGeminiAsync === 'function') {
+        const txt = await new Promise((resolve, reject) => {
+          const id = 'gg' + (__gnSeq++);
+          const timer = setTimeout(() => { if (__gnPending[id]) { delete __gnPending[id]; reject(new Error('Test timed out (15s)')); } }, 15000);
+          __gnPending[id] = { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } };
+          try { window.GeckoNet.getGeminiAsync(url, apiKey, id); } catch (e) { clearTimeout(timer); delete __gnPending[id]; reject(e); }
+        });
+        if (!txt || txt.startsWith('ERR:')) throw new Error(txt || 'Empty native response');
+        return JSON.parse(txt);
+      }
+      const res = await fetch(url, { headers: { 'x-goog-api-key': apiKey } });
+      const txt = await res.text();
+      let json = null;
+      try { json = txt ? JSON.parse(txt) : null; } catch {}
+      if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}: ${(txt || '').slice(0, 180)}`);
+      return json || {};
+    }
+
+    // Gemini with x-goog-api-key header, Google Search Grounding, and multi-model fallback
+    async function callGeminiGrounded(prompt) {
+      const apiKey = (keys.gemini || '').trim();
+      if (!apiKey) throw new Error('Add your free Gemini API key in Settings first.');
+      let lastErr = 'Gemini request failed';
+      for (const model of GEMINI_MODELS) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        for (const useSearch of [true, false]) {
+          try {
+            const body = useSearch
+              ? { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }
+              : { contents: [{ parts: [{ text: prompt }] }] };
+            const data = await geminiHttpPost(url, apiKey, body);
+            if (data?.error) throw new Error(data.error.message || 'API error');
+            const out = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (out) return out;
+            lastErr = `Empty response from ${model}`;
+            break;
+          } catch (e) {
+            const msg = String(e?.message || e);
+            lastErr = msg;
+            if (/leaked|API_KEY_INVALID|API key not valid|HTTP 401|HTTP 403|PERMISSION_DENIED/i.test(msg)) {
+              throw new Error(formatGeminiErr(msg));
+            }
+            if (useSearch && /search|tool|ground/i.test(msg)) continue;
+            break; // try next model in fallback chain
+          }
+        }
+      }
+      throw new Error(formatGeminiErr(lastErr));
     }
 
     window.fetchStockDeepAI = async (goVerdict=false) => {
@@ -2619,7 +2752,10 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
         if (goVerdict) setDetailTab('verdict');
         toast('Live fundamentals & financials updated!');
       } catch (e) {
-        toast('AI fetch failed: ' + e.message.slice(0, 45));
+        const msg = formatGeminiErr(e?.message || e);
+        const vb = document.getElementById('d-verdict-body');
+        if (vb) vb.innerHTML = `<div class="down" style="font-size:12.5px;line-height:1.45;"><strong>AI Fetch Failed:</strong> ${esc(msg)}</div>`;
+        toast('AI error — check Verdict or Test Gemini in Settings');
       } finally {
         btn.textContent = 'Fetch Live AI Data';
       }
@@ -3049,7 +3185,29 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
     }
     window.tog = id => { const e=document.getElementById(id); e.type=e.type==='password'?'text':'password'; };
     window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); syncSettings(); toast('Keys saved privately'); };
-    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); toast('Keys cleared'); };
+    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); const ko=document.getElementById('k-test-out'); if(ko){ko.classList.add('hide');ko.textContent='';} toast('Keys cleared'); };
+    window.testGeminiKey = async () => {
+      const val = (document.getElementById('k-gemini')?.value || keys.gemini || '').trim();
+      const out = document.getElementById('k-test-out');
+      if (!out) return;
+      out.classList.remove('hide');
+      if (!val) {
+        out.innerHTML = `<span class="down"><strong>No key entered.</strong> Paste a fresh AQ... or AIza... key from Google AI Studio first.</span>`;
+        return;
+      }
+      out.innerHTML = `<span style="color:var(--muted);">Testing key with <code>generativelanguage.googleapis.com</code>…</span>`;
+      try {
+        const data = await geminiHttpGet('https://generativelanguage.googleapis.com/v1beta/models', val);
+        const models = Array.isArray(data?.models) ? data.models : [];
+        const has35 = models.some(m => String(m.name||'').includes('gemini-3.5-flash-lite'));
+        const has36 = models.some(m => String(m.name||'').includes('gemini-3.6-flash'));
+        const okKey = val.startsWith('AQ.') ? 'AQ. auth key' : val.startsWith('AIza') ? 'AIza key' : 'Key';
+        out.innerHTML = `<span class="up"><strong>✓ Connected!</strong></span> ${esc(okKey)} verified · ${models.length} models visible (${has35?'3.5-flash-lite OK':'fallback OK'}${has36?' · 3.6-flash OK':''}).`;
+        if (keys.gemini !== val) { keys.gemini = val; save('gt_keys', keys); syncSettings(); }
+      } catch (e) {
+        out.innerHTML = `<span class="down"><strong>✗ Failed:</strong> ${esc(formatGeminiErr(e?.message || e))}</span>`;
+      }
+    };
     window.savePrefs = () => { prefs={auto:document.getElementById('sw-auto').checked,replay:document.getElementById('sw-replay').checked,lockSec:Number(document.getElementById('sel-lock').value)||180}; save('gt_prefs',prefs); toast('Saved'); renderDesk(); };
     window.resetAll = () => { document.getElementById('reset-sheet').classList.add('open'); };
     window.confirmResetPaper = () => {

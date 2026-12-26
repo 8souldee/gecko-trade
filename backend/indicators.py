@@ -28,15 +28,21 @@ def calc_rsi(values: List[float], period: int = 14) -> float:
         return 50.0
     gains = 0.0
     losses = 0.0
-    for i in range(len(values) - period, len(values)):
+    for i in range(1, period + 1):
         diff = values[i] - values[i - 1]
         if diff >= 0:
             gains += diff
         else:
             losses -= diff
-    if losses == 0:
+    avg_g = gains / period
+    avg_l = losses / period
+    for i in range(period + 1, len(values)):
+        diff = values[i] - values[i - 1]
+        avg_g = (avg_g * (period - 1) + (diff if diff > 0 else 0.0)) / period
+        avg_l = (avg_l * (period - 1) + (-diff if diff < 0 else 0.0)) / period
+    if avg_l == 0:
         return 100.0
-    rs = gains / losses
+    rs = avg_g / avg_l
     return 100.0 - (100.0 / (1.0 + rs))
 
 
@@ -129,9 +135,9 @@ def calc_supertrend(candles: List[Dict[str, Any]], period: int = 10, mult: float
     }
 
 
-def calc_adx(candles: List[Dict[str, Any]], period: int = 14) -> float:
-    if len(candles) < period + 2:
-        return 20.0
+def calc_adx_di(candles: List[Dict[str, Any]], period: int = 14) -> Dict[str, float]:
+    if len(candles) < period * 2:
+        return {"adx": 20.0, "pdi": 20.0, "mdi": 20.0}
     plus_dm, minus_dm, tr_list = [], [], []
     for i in range(1, len(candles)):
         up_move = candles[i]["h"] - candles[i - 1]["h"]
@@ -140,11 +146,40 @@ def calc_adx(candles: List[Dict[str, Any]], period: int = 14) -> float:
         minus_dm.append(dn_move if (dn_move > up_move and dn_move > 0) else 0.0)
         pc = candles[i - 1]["c"]
         tr_list.append(max(candles[i]["h"] - candles[i]["l"], abs(candles[i]["h"] - pc), abs(candles[i]["l"] - pc)))
-    w_tr = sum(tr_list[-period:]) or 1e-9
-    p_di = 100.0 * (sum(plus_dm[-period:]) / w_tr)
-    m_di = 100.0 * (sum(minus_dm[-period:]) / w_tr)
-    dx = 100.0 * (abs(p_di - m_di) / max(p_di + m_di, 1e-9))
-    return clamp(dx, 0.0, 100.0)
+    s_tr = sum(tr_list[:period])
+    s_p = sum(plus_dm[:period])
+    s_m = sum(minus_dm[:period])
+    dxs: List[float] = []
+    p_di = 20.0
+    m_di = 20.0
+    for i in range(period, len(tr_list)):
+        if i > period:
+            s_tr = s_tr - (s_tr / period) + tr_list[i]
+            s_p = s_p - (s_p / period) + plus_dm[i]
+            s_m = s_m - (s_m / period) + minus_dm[i]
+        p_di = 100.0 * (s_p / (s_tr or 1e-9))
+        m_di = 100.0 * (s_m / (s_tr or 1e-9))
+        dxs.append(100.0 * (abs(p_di - m_di) / max(p_di + m_di, 1e-9)))
+    if not dxs:
+        return {"adx": 20.0, "pdi": p_di, "mdi": m_di}
+    init_n = min(period, len(dxs))
+    adx = sum(dxs[:init_n]) / init_n
+    for i in range(init_n, len(dxs)):
+        adx = (adx * (period - 1) + dxs[i]) / period
+    return {"adx": clamp(adx, 0.0, 100.0), "pdi": p_di, "mdi": m_di}
+
+
+def calc_adx(candles: List[Dict[str, Any]], period: int = 14) -> float:
+    return calc_adx_di(candles, period)["adx"]
+
+
+def calc_bb_z(values: List[float], period: int = 20) -> float:
+    w = values[-period:] if len(values) >= period else values
+    if not w:
+        return 0.0
+    mean = sum(w) / len(w)
+    std = math.sqrt(sum((x - mean) ** 2 for x in w) / len(w))
+    return (values[-1] - mean) / std if std > 1e-9 else 0.0
 
 
 def calc_pivots(high: float, low: float, close: float, dec: int) -> Dict[str, float]:
@@ -197,8 +232,12 @@ def compute_micro_and_outlook(
     atr = calc_atr(candles, 14)
     atr_pct = (atr / last) * 100.0 if last else 0.0
     supertrend = calc_supertrend(candles, 10, 3.0)
-    adx = calc_adx(candles, 14)
-    trend_quality = "STRONG TREND" if adx >= 28 else "TRENDING" if adx >= 20 else "CHOPPY"
+    adx_info = calc_adx_di(candles, 14)
+    adx = adx_info["adx"]
+    bb_z = calc_bb_z(closes, 20)
+    overbought = (rsi >= 70.0 and bb_z >= 1.7) or rsi >= 76.0
+    oversold = (rsi <= 30.0 and bb_z <= -1.7) or rsi <= 24.0
+    trend_quality = "OVERBOUGHT" if overbought else "OVERSOLD" if oversold else "STRONG TREND" if adx >= 28 else "TRENDING" if adx >= 18 else "CHOPPY"
 
     # Support & Resistance (last 35 candles)
     recent = candles[-35:] if len(candles) >= 35 else candles
@@ -232,7 +271,9 @@ def compute_micro_and_outlook(
     trend_score = clamp(ema_spread_pct * 240.0 + vwap_dist_pct * 150.0 + st_boost, -100.0, 100.0)
 
     macd_norm = (macd_hist / max(atr, 1e-9)) * 110.0
-    momentum_score = clamp((rsi - 50.0) * 2.1 + macd_norm * 0.55, -100.0, 100.0)
+    # Dampen chasing momentum in extreme RSI zones
+    rsi_edge = (rsi - 50.0) * 2.1 if 30.0 <= rsi <= 70.0 else (0.0 if abs(bb_z) >= 1.7 else (rsi - 50.0) * 0.6)
+    momentum_score = clamp(rsi_edge + macd_norm * 0.55, -100.0, 100.0)
 
     mtf_bits = (
         (1 if last >= ema9[-1] else -1)
@@ -261,14 +302,18 @@ def compute_micro_and_outlook(
         -100.0,
         100.0,
     )
-    confidence = int(round(clamp(50.0 + abs(net_score) * 0.48, 50.0, 96.0)))
+    confidence = int(round(clamp(50.0 + abs(net_score) * 0.24, 50.0, 74.0)))
 
-    if net_score >= 15.0:
+    if overbought or oversold or adx < 18.0:
+        signal = "WAIT"
+        confidence = min(confidence, 55)
+    elif net_score >= 22.0:
         signal = "CE"
-    elif net_score <= -15.0:
+    elif net_score <= -22.0:
         signal = "PE"
     else:
         signal = "WAIT"
+        confidence = min(confidence, 55)
 
     # Micro vs Macro alignment conflict check
     conflict = (micro_score > 18 and macro_score < -18) or (micro_score < -18 and macro_score > 18)
@@ -276,11 +321,9 @@ def compute_micro_and_outlook(
     # Signal Quality Grade (A+, A, B, C, NO-TRADE)
     if signal == "WAIT":
         grade = "NO-TRADE"
-    elif confidence >= 80 and not conflict and adx >= 22:
-        grade = "A+"
-    elif confidence >= 72 and not conflict:
+    elif confidence >= 68 and not conflict and adx >= 25:
         grade = "A"
-    elif confidence >= 62:
+    elif confidence >= 60 and not conflict:
         grade = "B"
     else:
         grade = "C"

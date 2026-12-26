@@ -216,17 +216,25 @@ async def analyze_custom_ipo(company_name: str) -> Dict[str, Any]:
         f"Never invent live GMP or subscription numbers you don't know. "
         f"Cover: Profile, Valuation (P/E, ROE, Face Value), Anchor Buyers, Competitors, Future Profit Outlook, Risks & Verdict."
     )
-    try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            r = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
-            r.raise_for_status()
-            text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-            return {"source": "gemini-3.5-flash-lite", "name": name, "summary": text, "checklist": []}
-    except Exception as e:
-        return {
-            "source": "gemini-error",
-            "name": name,
-            "summary": f"Gemini API request failed: {e}",
-            "checklist": ["Verify RHP details directly on NSE/BSE or SEBI filings."],
-        }
+    last_err = "Unknown error"
+    for model in ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.6-flash"):
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+            async with httpx.AsyncClient(timeout=14.0) as client:
+                r = await client.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]})
+                if r.status_code == 200:
+                    text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    return {"source": model, "name": name, "summary": text, "checklist": []}
+                last_err = f"HTTP {r.status_code}: {r.text[:180]}"
+        except Exception as e:
+            last_err = str(e)
+    return {
+        "source": "gemini-error",
+        "name": name,
+        "summary": f"Gemini API request failed: {last_err}",
+        "checklist": [
+            "Ensure you pasted a fresh AI Studio key (AQ... or AIza...) — leaked keys pasted in chat are auto-blocked by Google.",
+            "Verify RHP details directly on NSE/BSE or SEBI filings.",
+        ],
+    }

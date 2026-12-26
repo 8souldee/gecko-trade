@@ -54,16 +54,24 @@ async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
         f"VWAP={m['vwap']}, Support={m['support']}, Resistance={m['resistance']}, "
         f"News=[{top_news}]. Give 3 crisp bullet points covering what lies ahead and the key risk."
     )
-    try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}"
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            r = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
-            r.raise_for_status()
-            data = r.json()
-            text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-            result["source"] = "gemini-3.5-flash-lite"
-            result["gemini_text"] = text
-    except Exception:
-        pass
+    last_err = None
+    for model in ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.6-flash"):
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                r = await client.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]})
+                if r.status_code == 200:
+                    data = r.json()
+                    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    result["source"] = model
+                    result["gemini_text"] = text
+                    last_err = None
+                    break
+                last_err = f"HTTP {r.status_code}: {r.text[:160]}"
+        except Exception as e:
+            last_err = str(e)
+    if last_err:
+        result["gemini_error"] = last_err
 
     return result
