@@ -3,6 +3,7 @@ __pycache__/
 *.pyo
 .env
 .env.*
+!.env.example
 backend/data/learning_state.json
 backend/data/*.db
 backend/data/*.db-*

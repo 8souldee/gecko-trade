@@ -1,6 +1,6 @@
 """
-Gecko Trade — FastAPI + WebSocket 24/7 Live Backend.
-Run:
+Gecko Trade — FastAPI + WebSocket 24/7 Live Backend (Phase 2).
+Run locally:
     uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 """
 from __future__ import annotations
@@ -8,21 +8,37 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from ai_analyst import generate_ai_brief
 from backtester import run_backtest
+from core.config import get_settings
+from core.http_client import metrics as http_metrics
+from core.logging_setup import redact_secrets, setup_logging
 from engine import GeckoEngine
+from health_page import render_health_html
 from ipo_stocks import MAINBOARD_IPOS, analyze_custom_ipo, list_stock_profiles
 from market_data import ASSET_MAP
-from security import SecurityMiddleware, get_allowed_origins, is_production, validate_symbol
+from proxy_routes import fetch_global_indices_live, proxy_cache, router as proxy_router
+from security import (
+    SecurityMiddleware,
+    get_allowed_origins,
+    is_production,
+    validate_symbol,
+    verify_ws_auth,
+)
+
+settings = get_settings()
+logger = setup_logging(settings.log_level)
+STARTED_AT = time.time()
 
 engine = GeckoEngine()
 clients: List[WebSocket] = []
@@ -47,13 +63,16 @@ async def engine_loop() -> None:
             payload = await engine.step()
             await broadcast(payload)
         except Exception as e:
-            engine.log("SYS", f"Engine cycle warning: {e}")
+            msg = redact_secrets(str(e))
+            logger.warning("Engine cycle warning: %s", msg)
+            engine.log("SYS", f"Engine cycle warning: {msg}")
         await asyncio.sleep(2.5)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global engine_task
+    logger.info("Gecko Trade API v%s starting (env=%s)", settings.version, settings.env)
     engine_task = asyncio.create_task(engine_loop())
     try:
         yield
@@ -65,7 +84,7 @@ async def lifespan(_: FastAPI):
 _prod = is_production()
 app = FastAPI(
     title="Gecko Trade API",
-    version="9.3.0-p1",
+    version=settings.version,
     lifespan=lifespan,
     docs_url=None if _prod else "/docs",
     redoc_url=None if _prod else "/redoc",
@@ -79,16 +98,45 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-API-Key", "Authorization"],
 )
+app.include_router(proxy_router)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 FRONTEND_INDEX = FRONTEND_DIR / "index.html"
+
+
+def _health_snapshot() -> Dict[str, Any]:
+    cfg = get_settings()
+    return {
+        "name": "Gecko Trade",
+        "version": cfg.version,
+        "status": "ok",
+        "uptime_sec": int(max(0.0, time.time() - STARTED_AT)),
+        "cycle": engine.cycle_count,
+        "phase": engine.phase,
+        "config": cfg.public_summary(),
+        "database": engine.db.stats(),
+        "cache": proxy_cache.stats(),
+        "http_metrics": http_metrics.snapshot(),
+        "live_rss_ok": engine.news.live_rss_ok,
+        "news_error": engine.news.last_error,
+        "news_sources": engine.news.source_status,
+        "feeds": engine.market.status_snapshot(),
+        "gemini_enabled": bool(cfg.gemini_api_key),
+        "angel_configured": engine.angel.configured,
+        "angel": engine.angel.status(),
+    }
 
 
 @app.get("/")
 async def serve_dashboard():
     if FRONTEND_INDEX.exists():
         return FileResponse(FRONTEND_INDEX)
-    return {"name": "Gecko Trade API", "status": "running", "docs": "/docs"}
+    return {"name": "Gecko Trade API", "version": settings.version, "status": "running", "health": "/health"}
+
+
+@app.get("/health", response_class=HTMLResponse)
+async def health_html():
+    return HTMLResponse(content=render_health_html(_health_snapshot()))
 
 
 @app.get("/manifest.json")
@@ -131,46 +179,14 @@ async def get_stocks():
     return {"stocks": list_stock_profiles(live_map)}
 
 
-GLOBAL_INDICES = [
-    {"id": "NIFTY", "name": "NIFTY 50", "yahoo": "^NSEI", "region": "India", "currency": "INR", "ref_close": 25280.40, "chg_pct": -0.96},
-    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yahoo": "^NSEBANK", "region": "India", "currency": "INR", "ref_close": 62977.10, "chg_pct": -0.02},
-    {"id": "SENSEX", "name": "BSE SENSEX", "yahoo": "^BSESN", "region": "India", "currency": "INR", "ref_close": 82141.19, "chg_pct": -0.99},
-    {"id": "INDIAVIX", "name": "India VIX", "yahoo": "^INDIAVIX", "region": "India", "currency": "", "ref_close": 12.66, "chg_pct": -3.19},
-    {"id": "SPX", "name": "S&P 500", "yahoo": "^GSPC", "region": "US", "currency": "USD", "ref_close": 7430.93, "chg_pct": 0.71},
-    {"id": "IXIC", "name": "NASDAQ", "yahoo": "^IXIC", "region": "US", "currency": "USD", "ref_close": 25187.15, "chg_pct": 0.63},
-    {"id": "DJI", "name": "Dow Jones", "yahoo": "^DJI", "region": "US", "currency": "USD", "ref_close": 50539.15, "chg_pct": 0.86},
-    {"id": "FTSE", "name": "FTSE 100", "yahoo": "^FTSE", "region": "UK", "currency": "GBP", "ref_close": 10938.00, "chg_pct": 0.28},
-    {"id": "DAX", "name": "DAX 40", "yahoo": "^GDAXI", "region": "Germany", "currency": "EUR", "ref_close": 26305.62, "chg_pct": 1.41},
-    {"id": "N225", "name": "Nikkei 225", "yahoo": "^N225", "region": "Japan", "currency": "JPY", "ref_close": 60245.04, "chg_pct": -0.61},
-    {"id": "HSI", "name": "Hang Seng", "yahoo": "^HSI", "region": "Hong Kong", "currency": "HKD", "ref_close": 22697.41, "chg_pct": 0.46},
-]
-
-
 @app.get("/api/global-indices")
 async def get_global_indices():
-    return {
-        "as_of": "2026-12-24",
-        "status": "reference_fallback",
-        "note": "Hardcoded Dec 24, 2026 close reference — live server-side index polling arrives in Phase 2.",
-        "indices": GLOBAL_INDICES,
-    }
+    return await fetch_global_indices_live()
 
 
 @app.get("/api/health")
 async def health():
-    return {
-        "name": "Gecko Trade",
-        "version": "9.3.0-p1",
-        "status": "ok",
-        "cycle": engine.cycle_count,
-        "phase": engine.phase,
-        "live_rss_ok": engine.news.live_rss_ok,
-        "news_error": engine.news.last_error,
-        "news_sources": engine.news.source_status,
-        "feeds": engine.market.status_snapshot(),
-        "gemini_enabled": engine.news.gemini_enabled,
-        "angel_configured": engine.angel.configured,
-    }
+    return _health_snapshot()
 
 
 @app.get("/api/state")
@@ -319,6 +335,9 @@ async def export_trades_csv():
 
 @app.websocket("/ws/live")
 async def ws_live(websocket: WebSocket):
+    if not verify_ws_auth(websocket):
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
     await websocket.accept()
     clients.append(websocket)
     try:

@@ -196,8 +196,12 @@ def list_stock_profiles(live_scores: Dict[str, Dict[str, Any]]) -> List[Dict[str
 
 
 async def analyze_custom_ipo(company_name: str) -> Dict[str, Any]:
+    from core.config import get_settings
+    from core.http_client import fetch_with_retry
+    from core.logging_setup import redact_secrets
+
     name = company_name.strip()
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = get_settings().gemini_api_key
     if not api_key:
         return {
             "source": "local-checklist",
@@ -221,14 +225,20 @@ async def analyze_custom_ipo(company_name: str) -> Dict[str, Any]:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-            async with httpx.AsyncClient(timeout=14.0) as client:
-                r = await client.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]})
-                if r.status_code == 200:
-                    text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    return {"source": model, "name": name, "summary": text, "checklist": []}
-                last_err = f"HTTP {r.status_code}: {r.text[:180]}"
+            r = await fetch_with_retry(
+                "POST",
+                url,
+                headers=headers,
+                json_body={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout_sec=14.0,
+                max_retries=1,
+            )
+            if r.status_code == 200:
+                text = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                return {"source": model, "name": name, "summary": text, "checklist": []}
+            last_err = f"HTTP {r.status_code}: {redact_secrets(r.text)[:180]}"
         except Exception as e:
-            last_err = str(e)
+            last_err = redact_secrets(str(e))[:180]
     return {
         "source": "gemini-error",
         "name": name,

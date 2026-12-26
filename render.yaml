@@ -2,10 +2,20 @@ services:
   - type: web
     name: gecko-trade
     env: python
+    plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
     envVars:
+      - key: GECKO_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: GECKO_API_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: ANGEL_API_KEY

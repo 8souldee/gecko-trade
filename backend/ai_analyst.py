@@ -5,10 +5,11 @@ otherwise returns a sharp deterministic multi-factor brief with zero API setup.
 """
 from __future__ import annotations
 
-import os
 from typing import Any, Dict, List
 
-import httpx
+from core.config import get_settings
+from core.http_client import fetch_with_retry
+from core.logging_setup import redact_secrets
 
 
 async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
@@ -16,7 +17,7 @@ async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
     m = analysis["micro"]
     o = analysis["outlook"]
     macro = analysis["macro"]
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = get_settings().gemini_api_key
 
     # Deterministic baseline brief
     bullets: List[str] = [
@@ -59,18 +60,24 @@ async def generate_ai_brief(analysis: Dict[str, Any]) -> Dict[str, Any]:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                r = await client.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]})
-                if r.status_code == 200:
-                    data = r.json()
-                    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                    result["source"] = model
-                    result["gemini_text"] = text
-                    last_err = None
-                    break
-                last_err = f"HTTP {r.status_code}: {r.text[:160]}"
+            r = await fetch_with_retry(
+                "POST",
+                url,
+                headers=headers,
+                json_body={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout_sec=10.0,
+                max_retries=1,
+            )
+            if r.status_code == 200:
+                data = r.json()
+                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                result["source"] = model
+                result["gemini_text"] = text
+                last_err = None
+                break
+            last_err = f"HTTP {r.status_code}: {redact_secrets(r.text)[:160]}"
         except Exception as e:
-            last_err = str(e)
+            last_err = redact_secrets(str(e))[:160]
     if last_err:
         result["gemini_error"] = last_err
 

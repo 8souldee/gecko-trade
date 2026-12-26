@@ -1,19 +1,22 @@
 """
 Gecko Trade — Macro & Country/Index-Scoped News Intelligence.
-Pulls live public RSS feeds (no API key required) with graceful fallback
-to realistic structured macro catalysts if outbound access is unavailable.
-Optionally upgrades scoring with Gemini API when GEMINI_API_KEY is set.
+Pulls live public RSS feeds (no API key required) using core HTTP retries,
+deduplicates headlines, persists them to SQLite (news_items), and optionally
+augments sentiment analysis when GEMINI_API_KEY is configured on the server.
+Never inserts fake/simulated headlines.
 """
 from __future__ import annotations
 
-import os
 import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from typing import Any, Dict, List
 
-import httpx
+from core.config import get_settings
+from core.http_client import fetch_with_retry
+from core.logging_setup import redact_secrets
+from database import news_hash_id
 
 # Free public RSS feeds (zero API key required — verified live Dec 26, 2026)
 RSS_SOURCES = [
@@ -73,63 +76,87 @@ def infer_tags(text: str, base_tags: List[str]) -> List[str]:
 
 
 class MacroNewsManager:
-    def __init__(self) -> None:
-        self.items: List[Dict[str, Any]] = []
+    def __init__(self, db: Any = None) -> None:
+        self.db = db
+        self.items: List[Dict[str, Any]] = self.db.load_recent_news(max_age_sec=86400, limit=40) if self.db else []
         self.last_fetch: float = 0.0
         self.live_rss_ok: bool = False
         self.last_error: str | None = "Waiting for first live RSS fetch"
         self.source_status: Dict[str, Dict[str, Any]] = {}
-        self.gemini_enabled: bool = bool(os.getenv("GEMINI_API_KEY"))
+        self.gemini_enabled: bool = bool(get_settings().gemini_api_key)
 
     async def refresh_if_stale(self, ttl_sec: int = 180) -> None:
         if time.time() - self.last_fetch < ttl_sec:
             return
+        settings = get_settings()
+        self.gemini_enabled = bool(settings.gemini_api_key)
         self.last_fetch = time.time()
         fetched: List[Dict[str, Any]] = []
+        seen: set[str] = set()
         errors: List[str] = []
-        headers = {"User-Agent": "Mozilla/5.0 GeckoTrade/9.3"}
+        now_ts = time.time()
 
-        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True, headers=headers) as client:
-            for country, url, base_tags in RSS_SOURCES:
-                try:
-                    resp = await client.get(url)
-                    if resp.status_code != 200:
-                        err = f"HTTP {resp.status_code}"
-                        self.source_status[country] = {"ok": False, "items": 0, "error": err}
-                        errors.append(f"{country}: {err}")
-                        continue
-                    root = ET.fromstring(resp.text)
-                    count = 0
-                    for item in root.findall(".//item"):
-                        title_el = item.find("title")
-                        if title_el is None or not title_el.text:
-                            continue
-                        title = title_el.text.strip()
-                        sc = score_headline(title)
-                        tags = infer_tags(title, base_tags)
-                        impact = "HIGH" if abs(sc) >= 0.45 else "MED"
-                        fetched.append({
-                            "text": title[:160],
-                            "country": country,
-                            "tags": tags,
-                            "score": round(sc, 2),
-                            "impact": impact,
-                            "source": "live-rss",
-                            "time": datetime.now().strftime("%H:%M"),
-                        })
-                        count += 1
-                        if count >= 5:
-                            break
-                    self.source_status[country] = {"ok": count > 0, "items": count, "error": None if count else "Empty RSS"}
-                except Exception as e:
-                    err = str(e)[:120]
+        for country, url, base_tags in RSS_SOURCES:
+            try:
+                resp = await fetch_with_retry(
+                    "GET",
+                    url,
+                    timeout_sec=settings.http_timeout_sec,
+                    max_retries=1,
+                )
+                if resp.status_code != 200:
+                    err = f"HTTP {resp.status_code}"
                     self.source_status[country] = {"ok": False, "items": 0, "error": err}
                     errors.append(f"{country}: {err}")
                     continue
+                root = ET.fromstring(resp.text)
+                count = 0
+                for item in root.findall(".//item"):
+                    title_el = item.find("title")
+                    if title_el is None or not title_el.text:
+                        continue
+                    title = title_el.text.strip()[:200]
+                    hid = news_hash_id(title, country)
+                    if hid in seen:
+                        continue
+                    seen.add(hid)
+                    sc = score_headline(title)
+                    tags = infer_tags(title, base_tags)
+                    impact = "HIGH" if abs(sc) >= 0.45 else "MED"
+                    fetched.append({
+                        "hash_id": hid,
+                        "text": title,
+                        "country": country,
+                        "tags": tags,
+                        "score": round(sc, 2),
+                        "impact": impact,
+                        "source": "live-rss",
+                        "fetched_ts": now_ts,
+                        "time": datetime.now().strftime("%H:%M"),
+                    })
+                    count += 1
+                    if count >= 8:
+                        break
+                self.source_status[country] = {"ok": count > 0, "items": count, "error": None if count else "Empty RSS"}
+            except Exception as e:
+                err = redact_secrets(str(e))[:120]
+                self.source_status[country] = {"ok": False, "items": 0, "error": err}
+                errors.append(f"{country}: {err}")
 
         if fetched:
+            if self.db:
+                self.db.upsert_news_items(fetched)
             custom = [x for x in self.items if x.get("country") == "CUSTOM"]
-            self.items = (custom + fetched)[:32]
+            # Deduplicate combined in-memory view keeping custom items first
+            merged: List[Dict[str, Any]] = []
+            merged_ids: set[str] = set()
+            for entry in custom + fetched:
+                eid = entry.get("hash_id") or news_hash_id(entry["text"], entry.get("country", ""))
+                if eid in merged_ids:
+                    continue
+                merged_ids.add(eid)
+                merged.append({**entry, "hash_id": eid})
+            self.items = merged[:48]
             self.live_rss_ok = True
             self.last_error = "; ".join(errors) if errors else None
         else:
@@ -137,18 +164,23 @@ class MacroNewsManager:
             self.last_error = "; ".join(errors) or "All RSS feeds failed"
 
     def inject_custom(self, text: str, asset_tags: List[str]) -> Dict[str, Any]:
-        sc = score_headline(text)
+        cleaned = text.strip()[:200]
+        sc = score_headline(cleaned)
         entry = {
-            "text": text.strip()[:200],
+            "hash_id": news_hash_id(cleaned, "CUSTOM"),
+            "text": cleaned,
             "country": "CUSTOM",
-            "tags": list(set(asset_tags + infer_tags(text, []))),
+            "tags": list(set(asset_tags + infer_tags(cleaned, []))),
             "score": round(sc, 2),
             "impact": "HIGH",
             "source": "custom",
+            "fetched_ts": time.time(),
             "time": datetime.now().strftime("%H:%M"),
         }
-        self.items.insert(0, entry)
-        self.items = self.items[:36]
+        self.items = [entry] + [x for x in self.items if x.get("hash_id") != entry["hash_id"]]
+        self.items = self.items[:48]
+        if self.db:
+            self.db.upsert_news_items([entry])
         return entry
 
     def get_scoped(self, asset: Dict[str, Any]) -> List[Dict[str, Any]]:

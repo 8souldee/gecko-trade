@@ -6,6 +6,7 @@ max daily loss guard, paper wallet, equity curve, and decision journal.
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from angel_one import AngelOneConnector
@@ -22,11 +23,11 @@ def now_hms() -> str:
 
 
 class GeckoEngine:
-    def __init__(self) -> None:
-        self.db = GeckoDatabase()
+    def __init__(self, db_path: Optional[Path] = None) -> None:
+        self.db = GeckoDatabase(db_path=db_path)
         self.angel = AngelOneConnector()
-        self.market = MarketDataStore()
-        self.news = MacroNewsManager()
+        self.market = MarketDataStore(db=self.db)
+        self.news = MacroNewsManager(db=self.db)
         self.learner = SelfLearner()
 
         self.selected_asset_id: str = "BTCUSDT"
@@ -58,14 +59,14 @@ class GeckoEngine:
         self.cooldown_left: int = int(wallet_state.get("cooldown_left", 0))
         self.wins: int = int(wallet_state.get("wins", 0))
         self.losses: int = int(wallet_state.get("losses", 0))
-        self.open_pos: Optional[Dict[str, Any]] = None
+        self.open_pos: Optional[Dict[str, Any]] = self.db.load_open_position()
         self.closed_trades: List[Dict[str, Any]] = self.db.load_trades(40)
         self.equity_curve: List[float] = self.db.load_equity_curve(100)
         self.journal: List[Dict[str, str]] = self.db.load_journal(40)
         self.alerts: List[Dict[str, str]] = self.db.load_alerts(20)
         if self.angel.configured:
             self.angel.connect()
-        self.log("SYS", "Gecko Trade v5 booted — SQLite persistence & Angel One connector ready.")
+        self.log("SYS", "Gecko Trade v9.4 Phase 2 booted — SQLite WAL persistence & cached proxy ready.")
 
     def _save_wallet(self) -> None:
         self.db.save_kv(
@@ -117,7 +118,7 @@ class GeckoEngine:
                 "macro_score": macro["score"],
                 "candles": [],
                 "macro": macro,
-                "micro": {"rsi": None, "adx": None, "atr": 0.0, "supertrend_dir": "OFFLINE", "trend_score": 0, "momentum_score": 0, "mtf_score": 0, "flow_score": 0, "trend_quality": "OFFLINE", "taker_buy_pct": 0, "pivots": {"P": 0}, "support": 0, "resistance": 0, "vwap": 0, "fib": {"0.618": 0}},
+                "micro": {"rsi": None, "adx": None, "atr": 0.0, "supertrend_dir": "OFFLINE", "supertrend_flipped": False, "trend_score": 0, "momentum_score": 0, "mtf_score": 0, "flow_score": 0, "trend_quality": "OFFLINE", "taker_buy_pct": 0, "pivots": {"P": 0}, "support": 0, "resistance": 0, "vwap": 0, "fib": {"0.618": 0}},
                 "outlook": {"headline": err or "Offline — waiting for live data", "vol_regime": "OFFLINE", "macro_regime": macro["regime"], "invalidation": "Retry live feed"},
             }
         flow = self.market.flow_ratio[asset_id]
@@ -209,6 +210,7 @@ class GeckoEngine:
                 "macro": a["macro_score"],
             },
         }
+        self.db.save_open_position(self.open_pos)
         self.log(side, f"[{source}] Entered {asset['name']} {strike} @ {asset['cur']}{entry} (Conf {a['confidence']}%)")
         return self.open_pos
 
@@ -244,6 +246,7 @@ class GeckoEngine:
         self.closed_trades.insert(0, trade)
         self.closed_trades = self.closed_trades[:40]
         self.db.add_trade(trade)
+        self.db.save_open_position(None)
         self._save_wallet()
         self.log("WIN" if pnl >= 0 else "LOSS", f"Closed {pos['asset_name']} {pos['strike']} ({reason}) for ₹{pnl:+.0f}")
         self.open_pos = None
@@ -343,12 +346,25 @@ class GeckoEngine:
                 self.exit_position("Max Loss Guard")
             self.log("RISK", f"Daily max loss guard hit (₹{self.config['max_daily_loss']:.0f}) — auto-entries paused.")
 
-        # Fire live alerts for selected asset
+        # Fire live alerts & persist signal log for selected asset
         sel_a = self.analyze_asset(self.selected_asset_id)
-        if sel_a["micro"]["supertrend_flipped"]:
+        if sel_a["micro"].get("supertrend_flipped"):
             self.add_alert("FLIP", sel_a["asset"]["name"], f"Supertrend flipped {sel_a['micro']['supertrend_dir']} @ {sel_a['asset']['cur']}{sel_a['last']}")
         if sel_a["grade"] == "A+" and self.cycle_count % 4 == 0:
             self.add_alert("A+", sel_a["asset"]["name"], f"High-conviction {sel_a['atm_strike']} {sel_a['signal']} ({sel_a['confidence']}%)")
+        if sel_a["grade"] != "OFFLINE" and self.cycle_count % 5 == 0:
+            self.db.log_signal(
+                asset_id=self.selected_asset_id,
+                timeframe=self.timeframe,
+                signal=sel_a["signal"],
+                grade=sel_a["grade"],
+                confidence=sel_a["confidence"],
+                micro_score=sel_a["micro_score"],
+                macro_score=sel_a["macro_score"],
+                price=sel_a["last"],
+                feed_mode=sel_a["feed_mode"],
+                details={"rsi": sel_a["micro"].get("rsi"), "adx": sel_a["micro"].get("adx")},
+            )
 
         return self.build_payload()
 
