@@ -39,11 +39,14 @@ DEFAULT_PROXY_HOSTS: FrozenSet[str] = frozenset({
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Gecko Trade API"
-    version: str = "9.6.0-p4"
+    version: str = "9.7.0-p5"
     env: str = field(default_factory=lambda: os.getenv("GECKO_ENV", "dev").strip().lower())
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").strip().upper())
     api_key: str = field(default_factory=lambda: os.getenv("GECKO_API_KEY", "").strip())
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
+    alert_webhook_url: str = field(default_factory=lambda: os.getenv("ALERT_WEBHOOK_URL", "").strip())
+    telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
+    telegram_chat_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_CHAT_ID", "").strip())
     allowed_origins_raw: str = field(default_factory=lambda: os.getenv("ALLOWED_ORIGINS", "").strip())
     db_path: Path = field(
         default_factory=lambda: Path(

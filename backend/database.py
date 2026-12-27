@@ -17,7 +17,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 from core.config import get_settings
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DB_PATH = Path(__file__).resolve().parent / "data" / "gecko_trade.db"
 
 
@@ -189,7 +189,7 @@ class GeckoDatabase:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts REAL NOT NULL,
                     applied INTEGER NOT NULL,
-                    source TEXT NOT NULL,
+                    source NOT NULL,
                     train_n INTEGER NOT NULL,
                     oos_n INTEGER NOT NULL,
                     oos_baseline_acc REAL,
@@ -197,6 +197,27 @@ class GeckoDatabase:
                     news_helps INTEGER NOT NULL DEFAULT 0,
                     weights_json TEXT NOT NULL,
                     reason TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS trade_intents (
+                    idempotency_key TEXT PRIMARY KEY,
+                    asset_id TEXT NOT NULL,
+                    side TEXT NOT NULL,
+                    candle_ts_ms INTEGER NOT NULL,
+                    source TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_ts REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS engine_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    started_ts REAL NOT NULL,
+                    last_heartbeat_ts REAL NOT NULL,
+                    last_news_ts REAL NOT NULL DEFAULT 0,
+                    last_crypto_ts REAL NOT NULL DEFAULT 0,
+                    last_india_ts REAL NOT NULL DEFAULT 0,
+                    last_us_ts REAL NOT NULL DEFAULT 0,
+                    cycle_count INTEGER NOT NULL DEFAULT 0,
+                    last_shutdown_clean INTEGER NOT NULL DEFAULT 0,
+                    updated_ts REAL NOT NULL
                 );
                 """
             )
@@ -677,13 +698,85 @@ class GeckoDatabase:
             except Exception:
                 return None
 
+    def claim_trade_intent(
+        self,
+        idempotency_key: str,
+        asset_id: str,
+        side: str,
+        candle_ts_ms: int,
+        source: str,
+        status: str = "CLAIMED",
+    ) -> bool:
+        """Atomically claim a trade intent. Returns False if this exact intent already exists (prevents double-trades)."""
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO trade_intents
+                (idempotency_key, asset_id, side, candle_ts_ms, source, status, created_ts)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (idempotency_key, asset_id, side, int(candle_ts_ms), source, status, time.time()),
+            )
+            return cur.rowcount == 1
+
+    def count_trade_intents(self) -> int:
+        with self._conn() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM trade_intents").fetchone()[0])
+
+    def save_engine_state(
+        self,
+        *,
+        started_ts: float,
+        last_heartbeat_ts: float,
+        last_news_ts: float,
+        last_crypto_ts: float,
+        last_india_ts: float,
+        last_us_ts: float,
+        cycle_count: int,
+        last_shutdown_clean: bool = False,
+    ) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO engine_state
+                (id, started_ts, last_heartbeat_ts, last_news_ts, last_crypto_ts, last_india_ts, last_us_ts, cycle_count, last_shutdown_clean, updated_ts)
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    started_ts = excluded.started_ts,
+                    last_heartbeat_ts = excluded.last_heartbeat_ts,
+                    last_news_ts = excluded.last_news_ts,
+                    last_crypto_ts = excluded.last_crypto_ts,
+                    last_india_ts = excluded.last_india_ts,
+                    last_us_ts = excluded.last_us_ts,
+                    cycle_count = excluded.cycle_count,
+                    last_shutdown_clean = excluded.last_shutdown_clean,
+                    updated_ts = excluded.updated_ts
+                """,
+                (
+                    float(started_ts),
+                    float(last_heartbeat_ts),
+                    float(last_news_ts),
+                    float(last_crypto_ts),
+                    float(last_india_ts),
+                    float(last_us_ts),
+                    int(cycle_count),
+                    1 if last_shutdown_clean else 0,
+                    time.time(),
+                ),
+            )
+
+    def load_engine_state(self) -> Optional[Dict[str, Any]]:
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM engine_state WHERE id = 1").fetchone()
+            return dict(row) if row else None
+
     def stats(self) -> Dict[str, Any]:
         with self._conn() as conn:
             ver_row = conn.execute("SELECT version FROM schema_meta WHERE id = 1").fetchone()
             tables = (
                 "trades", "equity_points", "journal", "alerts",
                 "candles_cache", "news_items", "signal_log", "positions",
-                "agent_votes_log", "weight_history",
+                "agent_votes_log", "weight_history", "trade_intents", "engine_state",
             )
             counts = {t: int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in tables}
             resolved = int(conn.execute("SELECT COUNT(*) FROM agent_votes_log WHERE outcome_known = 1").fetchone()[0])
@@ -703,6 +796,8 @@ class GeckoDatabase:
             "agent_votes_logged": counts["agent_votes_log"],
             "agent_votes_resolved": resolved,
             "weight_audits": counts["weight_history"],
+            "trade_intents": counts["trade_intents"],
+            "engine_state_saved": bool(counts["engine_state"]),
         }
 
     def clear_all(self) -> None:
@@ -715,5 +810,6 @@ class GeckoDatabase:
                 DELETE FROM alerts;
                 DELETE FROM kv_state;
                 DELETE FROM positions;
+                DELETE FROM trade_intents;
                 """
             )

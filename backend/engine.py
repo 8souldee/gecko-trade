@@ -19,6 +19,7 @@ from learner import SelfLearner
 from market_calendar import get_market_status
 from market_data import ASSET_MAP, ASSETS, MarketDataStore
 from news_macro import MacroNewsManager
+from scheduler import AlertDispatcher, EngineScheduler, make_trade_idempotency_key
 from trading.cost_model import compute_round_trip_costs, simulate_option_pnl
 from trading.risk_manager import calculate_position_size, check_ist_rollover, compute_trailing_stop, today_ist
 
@@ -39,6 +40,8 @@ class GeckoEngine:
         self.news = MacroNewsManager(db=self.db)
         self.learner = SelfLearner()
         self.hive_weights = HiveWeightManager(db=self.db)
+        self.scheduler = EngineScheduler(db=self.db)
+        self.alert_dispatcher = AlertDispatcher(dedup_window_sec=600)
         self._global_indices_fetcher = global_indices_fetcher
         self.global_indices: Optional[Dict[str, Any]] = None
         self.global_indices_ts: float = 0.0
@@ -46,7 +49,7 @@ class GeckoEngine:
 
         self.selected_asset_id: str = "BTCUSDT"
         self.timeframe: str = "1m"
-        self.cycle_count: int = 0
+        self.cycle_count: int = self.scheduler.restored_cycle_count
         self.phase: str = "AUTONOMOUS · SCANNING"
 
         # Risk & Bot Config (restored from SQLite if present)
@@ -83,7 +86,12 @@ class GeckoEngine:
         self.alerts: List[Dict[str, str]] = self.db.load_alerts(20)
         if self.angel.configured:
             self.angel.connect()
-        self.log("SYS", "Gecko Trade v9.6 Phase 4 booted — paper trading with fees, slippage, risk sizing & walk-forward.")
+        if self.scheduler.recovered_from_restart:
+            clean_txt = "clean restart" if self.scheduler.was_clean_shutdown else "unclean crash/sleep recovery"
+            self.log("SYS", f"Recovered ({clean_txt}, downtime {self.scheduler.downtime_sec:.0f}s, resumed cycle #{self.cycle_count}).")
+        else:
+            self.log("SYS", "Gecko Trade v9.7 Phase 5 booted — 24h scheduler, idempotency & alerts active.")
+        self.scheduler.heartbeat(self.cycle_count)
 
     async def refresh_global_indices_if_stale(self, ttl_sec: int = 60) -> None:
         if self.global_indices and (time.time() - self.global_indices_ts) < ttl_sec:
@@ -123,12 +131,35 @@ class GeckoEngine:
             self.journal.pop()
         self.db.add_journal(ts, tag, msg)
 
-    def add_alert(self, level: str, asset_name: str, msg: str) -> None:
+    def add_alert(self, level: str, asset_name: str, msg: str) -> bool:
+        if not self.alert_dispatcher.should_emit(level, asset_name, msg):
+            return False
         ts = now_hms()
         self.alerts.insert(0, {"time": ts, "level": level, "asset": asset_name, "msg": msg})
         if len(self.alerts) > 25:
             self.alerts.pop()
         self.db.add_alert(ts, level, asset_name, msg)
+        return True
+
+    def mark_clean_shutdown(self) -> None:
+        self.scheduler.mark_clean_shutdown(self.cycle_count)
+
+    def engine_status(self) -> Dict[str, Any]:
+        ms = get_market_status()
+        st = self.scheduler.status(ms, self.cycle_count)
+        return {
+            **st,
+            "phase": self.phase,
+            "open_position": bool(self.open_pos),
+            "kill_switch": self.kill_switch,
+            "trade_intents_claimed": self.db.count_trade_intents(),
+            "alerts_suppressed_duplicates": self.alert_dispatcher.suppressed_count,
+            "alerts_push_configured": self.alert_dispatcher.push_configured,
+            "alerts_push_sent": self.alert_dispatcher.push_sent_count,
+            "alerts_push_failed": self.alert_dispatcher.push_failed_count,
+            "is_holiday": bool(ms.get("is_holiday")),
+            "banner": ms.get("banner") or "",
+        }
 
     def analyze_asset(self, asset_id: str, now_ts: Optional[float] = None) -> Dict[str, Any]:
         asset = ASSET_MAP[asset_id]
@@ -276,6 +307,12 @@ class GeckoEngine:
         if not a.get("candles") or a["last"] <= 0:
             self.log("SKIP", f"Skipped {asset_id} {side}: feed offline ({a.get('last_error') or 'no live candles'})")
             return {}
+        candle_ts_ms = int(a["candles"][-1]["t"])
+        if source != "Manual":
+            idem_key = make_trade_idempotency_key(asset_id, side, candle_ts_ms, source)
+            if not self.db.claim_trade_intent(idem_key, asset_id, side, candle_ts_ms, source):
+                self.log("SKIP", f"Blocked duplicate auto-trade intent for {asset_id} {side} @ bar {candle_ts_ms}")
+                return {}
         if self.open_pos is not None:
             self.exit_position("Flip")
         asset = a["asset"]
@@ -410,12 +447,18 @@ class GeckoEngine:
             self._save_wallet()
             self.log("SYS", f"New IST day ({new_day}) — daily loss counter reset.")
 
-        await self.news.refresh_if_stale(ttl_sec=180)
-        await self.refresh_global_indices_if_stale(ttl_sec=60)
-
-        other_idx = self.cycle_count % len(ASSETS)
-        targets = {self.selected_asset_id, ASSETS[other_idx]["id"]}
-        for aid in targets:
+        ms_now = get_market_status()
+        plan = self.scheduler.plan_cycle(
+            selected_asset_id=self.selected_asset_id,
+            assets=ASSETS,
+            market_status=ms_now,
+            cycle_count=self.cycle_count,
+        )
+        if plan["poll_news"]:
+            await self.news.refresh_if_stale(ttl_sec=180)
+        if plan["poll_global_indices"]:
+            await self.refresh_global_indices_if_stale(ttl_sec=60)
+        for aid in plan["targets"]:
             await self.market.refresh_asset(aid, interval=self.timeframe)
 
         # Resolve previously logged Hive votes strictly using future candles (zero look-ahead)
@@ -507,12 +550,16 @@ class GeckoEngine:
                 self.exit_position("Max Loss Guard")
             self.log("RISK", f"Daily max loss guard hit (₹{self.config['max_daily_loss']:.0f}) — auto-entries paused.")
 
-        # Fire live alerts, log Hive Mind votes (once per new candle), & evaluate OOS weights periodically
+        # Fire live alerts (deduplicated + optional external push), log Hive Mind votes, & checkpoint heartbeat
         sel_a = self.analyze_asset(self.selected_asset_id)
         if sel_a["micro"].get("supertrend_flipped"):
-            self.add_alert("FLIP", sel_a["asset"]["name"], f"Supertrend flipped {sel_a['micro']['supertrend_dir']} @ {sel_a['asset']['cur']}{sel_a['last']}")
+            msg = f"Supertrend flipped {sel_a['micro']['supertrend_dir']} @ {sel_a['asset']['cur']}{sel_a['last']}"
+            if self.add_alert("FLIP", sel_a["asset"]["name"], msg):
+                await self.alert_dispatcher.push_external("FLIP", sel_a["asset"]["name"], msg)
         if sel_a["grade"] == "A" and self.cycle_count % 4 == 0:
-            self.add_alert("A", sel_a["asset"]["name"], f"High-conviction {sel_a['atm_strike']} {sel_a['signal']} ({sel_a['confidence']})")
+            msg = f"High-conviction {sel_a['atm_strike']} {sel_a['signal']} ({sel_a['confidence']})"
+            if self.add_alert("A", sel_a["asset"]["name"], msg):
+                await self.alert_dispatcher.push_external("A", sel_a["asset"]["name"], msg)
 
         if sel_a.get("candles") and sel_a["grade"] != "OFFLINE":
             candle_ts_ms = int(sel_a["candles"][-1]["t"])
@@ -542,6 +589,7 @@ class GeckoEngine:
         if self.cycle_count % 20 == 0:
             self.hive_weights.evaluate_and_maybe_update()
 
+        self.scheduler.heartbeat(self.cycle_count)
         return self.build_payload()
 
     def build_payload(self) -> Dict[str, Any]:
@@ -578,6 +626,7 @@ class GeckoEngine:
                 "mode": "read_only_legacy — live weights governed by hive_weights (OOS only)",
             },
             "hive_weights": self.hive_weights.summary(),
+            "engine_24h": self.engine_status(),
             "db_stats": self.db.stats(),
             "broker_status": self.angel.status(),
         }

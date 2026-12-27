@@ -270,7 +270,7 @@ class TestOOSWeightOptimizer(unittest.TestCase):
 
         upgraded = GeckoDatabase(db_path=old_path)
         st = upgraded.stats()
-        self.assertEqual(st["schema_version"], 3)
+        self.assertEqual(st["schema_version"], 4)
         self.assertEqual(st["saved_trades"], 1)
         self.assertEqual(upgraded.load_trades()[0]["pnl"], 1200.0)
 

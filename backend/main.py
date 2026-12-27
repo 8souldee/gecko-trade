@@ -79,6 +79,7 @@ async def lifespan(_: FastAPI):
     finally:
         if engine_task:
             engine_task.cancel()
+        engine.mark_clean_shutdown()
 
 
 _prod = is_production()
@@ -125,10 +126,12 @@ def _health_snapshot() -> Dict[str, Any]:
         "angel_configured": engine.angel.configured,
         "angel": engine.angel.status(),
         "hive_weights": engine.hive_weights.summary(),
+        "engine_24h": engine.engine_status(),
     }
 
 
 @app.get("/")
+@app.get("/app")
 async def serve_dashboard():
     if FRONTEND_INDEX.exists():
         return FileResponse(FRONTEND_INDEX)
@@ -153,6 +156,47 @@ async def serve_sw():
 @app.get("/icon.svg")
 async def serve_icon():
     return FileResponse(FRONTEND_DIR / "icon.svg", media_type="image/svg+xml")
+
+
+@app.get("/nse_master.js")
+async def serve_nse_master():
+    p = FRONTEND_DIR / "nse_master.js"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="nse_master.js missing")
+    return FileResponse(p, media_type="application/javascript")
+
+
+@app.get("/bse_master.js")
+async def serve_bse_master():
+    p = FRONTEND_DIR / "bse_master.js"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="bse_master.js missing")
+    return FileResponse(p, media_type="application/javascript")
+
+
+@app.get("/gecko_logo.png")
+async def serve_gecko_logo():
+    p = FRONTEND_DIR / "gecko_logo.png"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="gecko_logo.png missing")
+    return FileResponse(p, media_type="image/png")
+
+
+@app.get("/api/engine/status")
+async def get_engine_status():
+    return engine.engine_status()
+
+
+@app.get("/api/alerts/recent")
+async def get_recent_alerts():
+    return {
+        "alerts": engine.alerts[:25],
+        "suppressed_duplicates": engine.alert_dispatcher.suppressed_count,
+        "push_configured": engine.alert_dispatcher.push_configured,
+        "push_sent": engine.alert_dispatcher.push_sent_count,
+        "push_failed": engine.alert_dispatcher.push_failed_count,
+        "last_push_error": engine.alert_dispatcher.last_push_error,
+    }
 
 
 @app.get("/api/ipos")

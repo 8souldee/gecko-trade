@@ -1,0 +1,29 @@
+name: Gecko News Pulse (Optional Off-App Collector)
+
+on:
+  workflow_dispatch:
+  # Uncomment below if you want automatic free GitHub Actions artifact snapshots every 6 hours:
+  # schedule:
+  #   - cron: "0 */6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  collect-news:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Collect 24h deduplicated RSS snapshot
+        run: python backend/scripts/collect_news_once.py
+      - name: Upload snapshot artifact (no noisy commits to main)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gecko-news-pulse
+          path: backend/data/news_pulse.json
+          retention-days: 7

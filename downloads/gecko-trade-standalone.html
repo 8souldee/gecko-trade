@@ -499,6 +499,7 @@
       </div>
     </div>
     <div class="hdr-right">
+      <button class="pill-btn" onclick="openHub()" title="Live Backend Hub (Phases 1–5)" style="padding:5px 9px;font-size:11px;border-color:rgba(20,184,166,.45);color:#14b8a6;">Hub</button>
       <span id="hdr-eq" class="eq-chip mono">₹1,00,000</span>
       <button class="icon-btn" onclick="cycleTheme()" aria-label="Theme" title="Midnight Black / Slate / Light">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -841,14 +842,22 @@
           <div style="font-size:11px;color:var(--dim);margin-top:4px;">Angel One JWT sessions expire <strong>daily at midnight IST</strong> — that's why a key alone shows "expired". For live auto-refreshing NSE/BSE/F&amp;O quotes, set <code>ANGEL_API_KEY</code>, <code>ANGEL_CLIENT_CODE</code>, <code>ANGEL_PIN</code>, and <code>ANGEL_TOTP_SECRET</code> on your hosted Python backend (supports <code>POST /api/angel/reconnect</code>). Never share PIN/TOTP in chat or Git.</div>
         </div>
         <div class="field">
-          <label for="k-backend">Live Backend URL (Optional — for Angel One / WebSocket)</label>
+          <label for="k-backend">Live Backend URL (Optional — for Proxy, Hive Mind &amp; Angel One)</label>
           <input id="k-backend" type="url" class="input mono" placeholder="https://your-gecko-backend.onrender.com" />
+        </div>
+        <div class="field">
+          <label for="k-backend-key">Backend API Key (<code>X-API-Key</code> — for protected prod servers)</label>
+          <div style="display:flex;gap:6px;">
+            <input id="k-backend-key" type="password" class="input mono" placeholder="GECKO_API_KEY from Render / .env" style="flex:1;" />
+            <button class="btn btn-sec" type="button" style="padding:0 10px;font-size:11px;" onclick="tog('k-backend-key')">Show</button>
+          </div>
         </div>
         <div style="display:grid;grid-template-columns:1.15fr 1.15fr 0.7fr;gap:8px;">
           <button class="btn btn-buy" style="padding:11px 6px;" onclick="saveKeys()">Save Keys</button>
           <button class="btn btn-sec" style="padding:11px 6px;" onclick="testGeminiKey()">Test Gemini</button>
           <button class="btn btn-sec" style="padding:11px 6px;" onclick="clearKeys()">Clear</button>
         </div>
+        <button class="btn btn-sec" style="width:100%;margin-top:8px;padding:10px;font-size:12.5px;border-color:rgba(20,184,166,.45);color:#14b8a6;" onclick="openHub()">Open Live Phases 1–5 Hub (Hive Mind · Walk-Forward · 24h Engine)</button>
         <div id="k-test-out" class="hide" style="margin-top:9px;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft);font-size:11.5px;line-height:1.4;"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;">
           <button class="btn btn-sec" style="padding:9px 8px;font-size:12px;" onclick="checkAngelBackend()">Check Angel Backend</button>
@@ -3735,19 +3744,20 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       document.getElementById('k-angel').value = keys.angel||'';
       document.getElementById('k-client').value = keys.client||'';
       if(document.getElementById('k-backend')) document.getElementById('k-backend').value = keys.backend||'';
+      if(document.getElementById('k-backend-key')) document.getElementById('k-backend-key').value = keys.backendKey||'';
       document.getElementById('sw-auto').checked = !!prefs.auto;
       document.getElementById('sw-replay').checked = !!prefs.replay;
       document.getElementById('sel-lock').value = String(prefs.lockSec||180);
       const kb = document.getElementById('k-status-badge');
       if (kb) {
-        const cnt = (keys.gemini?1:0) + (keys.angel?1:0) + (keys.backend?1:0);
+        const cnt = (keys.gemini?1:0) + (keys.angel?1:0) + (keys.backend?1:0) + (keys.backendKey?1:0);
         kb.textContent = keys.gemini ? 'AI READY' : cnt ? `${cnt} SET` : 'FREE MODE';
         kb.className = `badge ${keys.gemini?'b-green':cnt?'b-blue':'b-muted'}`;
       }
     }
     window.tog = id => { const e=document.getElementById(id); e.type=e.type==='password'?'text':'password'; };
-    window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim()}; save('gt_keys',keys); syncSettings(); toast('Keys saved privately'); };
-    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:''}; save('gt_keys',keys); syncSettings(); ['k-test-out','angel-status-out'].forEach(id=>{const el=document.getElementById(id);if(el){el.classList.add('hide');el.textContent='';}}); toast('Keys cleared'); };
+    window.saveKeys = () => { keys={gemini:document.getElementById('k-gemini').value.trim(),angel:document.getElementById('k-angel').value.trim(),client:document.getElementById('k-client').value.trim(),backend:(document.getElementById('k-backend')?.value||'').trim(),backendKey:(document.getElementById('k-backend-key')?.value||'').trim()}; save('gt_keys',keys); syncSettings(); toast('Keys saved privately'); };
+    window.clearKeys = () => { keys={gemini:'',angel:'',client:'',backend:'',backendKey:''}; save('gt_keys',keys); syncSettings(); ['k-test-out','angel-status-out'].forEach(id=>{const el=document.getElementById(id);if(el){el.classList.add('hide');el.textContent='';}}); toast('Keys cleared'); };
     window.testGeminiKey = async () => {
       const val = (document.getElementById('k-gemini')?.value || keys.gemini || '').trim();
       const out = document.getElementById('k-test-out');
@@ -4001,6 +4011,292 @@ Return ONLY a valid JSON object (no markdown fences) with these keys:
       if (detailSym && detailTab==='overview' && detailCandles.length >= 2) drawCandleChart('d-ov-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2);
       if (detailSym && detailTab==='technicals' && detailCandles.length >= 2) drawCandleChart('d-chart', detailCandles.slice(-60), detailQuote?.cur||'₹', 2);
     });
+  </script>
+
+  <style>
+    #p5-hub-modal{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.86);display:none;align-items:flex-end;justify-content:center;padding:0;}
+    #p5-hub-modal.open{display:flex;}
+    @media(min-width:720px){#p5-hub-modal{align-items:center;padding:18px;}}
+    .hub-sheet{width:100%;max-width:920px;max-height:92vh;background:#000000;color:#f8fafc;border:1px solid #1b262c;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+    @media(min-width:720px){.hub-sheet{border-radius:16px;max-height:88vh;}}
+    .hub-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid #1b262c;background:#050809;}
+    .hub-bd{padding:14px 16px 22px;overflow-y:auto;display:grid;gap:12px;}
+    .hub-card{background:#0b0f12;border:1px solid #1b262c;border-radius:12px;padding:12px;}
+    .hub-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:#14b8a6;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+    .hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;}
+    .hub-kv{background:#050809;border:1px solid #172126;border-radius:8px;padding:8px;}
+    .hub-kv small{display:block;color:#94a3b8;font-size:10px;text-transform:uppercase;}
+    .hub-kv strong{font-size:14px;color:#f8fafc;}
+    .hub-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;border:1px solid #1b262c;}
+    .hub-g{color:#22c55e;border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.12);}
+    .hub-r{color:#ef4444;border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.12);}
+    .hub-t{color:#14b8a6;border-color:rgba(20,184,166,.4);background:rgba(20,184,166,.12);}
+    .hub-m{color:#94a3b8;background:rgba(148,163,184,.08);}
+    .hub-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+    .hub-inp{background:#050809;color:#f8fafc;border:1px solid #1b262c;border-radius:8px;padding:8px 10px;font-size:12px;min-width:0;flex:1;}
+    .hub-btn{background:#14b8a6;color:#001210;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;}
+    .hub-btn.sec{background:#0f171a;color:#f8fafc;border:1px solid #1b262c;}
+    .hub-vote{background:#050809;border:1px solid #172126;border-radius:10px;padding:9px;display:flex;flex-direction:column;gap:4px;}
+    .hub-tbl{width:100%;border-collapse:collapse;font-size:11.5px;}
+    .hub-tbl th,.hub-tbl td{padding:6px 8px;border-bottom:1px solid #172126;text-align:left;}
+    .hub-tbl th{color:#94a3b8;font-size:10px;text-transform:uppercase;}
+    .hub-note{font-size:11px;color:#94a3b8;line-height:1.45;}
+  </style>
+
+  <div id="p5-hub-modal" role="dialog" aria-modal="true" aria-label="Gecko Trade Phases 1–5 Live Hub" onclick="if(event.target===this)closeHub()">
+    <div class="hub-sheet">
+      <div class="hub-hd">
+        <div>
+          <div style="font-size:15px;font-weight:800;letter-spacing:.3px;"><span style="color:#22c55e;">GECKO TRADE</span> · Phases 1–5 Live Hub</div>
+          <div class="hub-note" id="hub-conn-sub">Auto-detecting backend server...</div>
+        </div>
+        <div class="hub-row">
+          <a id="hub-health-link" href="/health" target="_blank" rel="noopener" class="hub-btn sec" style="text-decoration:none;">/health</a>
+          <button class="hub-btn sec" onclick="closeHub()">Close</button>
+        </div>
+      </div>
+      <div class="hub-bd">
+        <!-- Connection Bar -->
+        <div class="hub-card">
+          <div class="hub-lbl"><span>Server Connection (Phase 2)</span><span id="hub-ver-pill" class="hub-pill hub-m">DISCONNECTED</span></div>
+          <div class="hub-row">
+            <input id="hub-url" class="hub-inp mono" placeholder="Backend URL (blank = same origin)" />
+            <input id="hub-apikey" type="password" class="hub-inp mono" placeholder="X-API-Key (optional in dev)" />
+            <select id="hub-asset" class="hub-inp" style="max-width:130px;flex:0 0 auto;" onchange="hubLoadHive()">
+              <option value="BTCUSDT">BTCUSDT</option>
+              <option value="ETHUSDT">ETHUSDT</option>
+              <option value="SOLUSDT">SOLUSDT</option>
+              <option value="NIFTY">NIFTY</option>
+              <option value="BANKNIFTY">BANKNIFTY</option>
+              <option value="RELIANCE">RELIANCE</option>
+              <option value="TCS">TCS</option>
+              <option value="NVDA">NVDA</option>
+              <option value="US500">US500</option>
+              <option value="XAUUSD">XAUUSD</option>
+            </select>
+            <button class="hub-btn" onclick="hubSaveAndRefresh()">Refresh All</button>
+          </div>
+          <div id="hub-health-out" class="hub-grid" style="margin-top:10px;"></div>
+        </div>
+
+        <!-- Phase 3: Hive Mind -->
+        <div class="hub-card">
+          <div class="hub-lbl"><span>Hive Mind Votes &amp; 24h News (Phase 3 · Zero Gemini Needed)</span><span id="hub-judge-pill" class="hub-pill hub-m">—</span></div>
+          <div id="hub-hive-out" class="hub-note">Tap Refresh All to load live agent votes (Chart, News, Macro, Risk Veto &amp; Judge).</div>
+          <div id="hub-news-out" style="margin-top:10px;"></div>
+        </div>
+
+        <!-- Phase 4: Walk-Forward Proof -->
+        <div class="hub-card">
+          <div class="hub-lbl">
+            <span>Walk-Forward Proof (Phase 4 · Untouched OOS · Fees + Slippage)</span>
+            <button class="hub-btn" style="padding:5px 10px;font-size:11px;" onclick="hubRunWalkForward()">Run 2Y Test</button>
+          </div>
+          <div id="hub-wf-out" class="hub-note">Tap <strong>Run 2Y Test</strong> to evaluate the selected asset candle-by-candle (same-candle SL+TP = LOSS, full costs included). Never promises profit.</div>
+        </div>
+
+        <!-- Phase 5: 24-Hour Engine & Alerts -->
+        <div class="hub-card">
+          <div class="hub-lbl"><span>24-Hour Engine &amp; Alerts (Phase 5)</span><span id="hub-eng-pill" class="hub-pill hub-m">—</span></div>
+          <div id="hub-eng-out" class="hub-note">Loading 24h scheduler status...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      function hubBase() {
+        const inp = (document.getElementById('hub-url')?.value || '').trim().replace(/\/+$/, '');
+        if (inp) return inp;
+        if (typeof keys !== 'undefined' && keys.backend) return String(keys.backend).trim().replace(/\/+$/, '');
+        if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin;
+        return '';
+      }
+      function hubKey() {
+        const inp = (document.getElementById('hub-apikey')?.value || '').trim();
+        if (inp) return inp;
+        if (typeof keys !== 'undefined' && keys.backendKey) return String(keys.backendKey).trim();
+        return '';
+      }
+      async function hubFetch(path, opts) {
+        const base = hubBase();
+        if (!base) throw new Error('Enter your backend URL (e.g. https://your-app.onrender.com or http://localhost:8000)');
+        const headers = Object.assign({ 'Accept': 'application/json' }, (opts && opts.headers) || {});
+        const ak = hubKey();
+        if (ak) headers['X-API-Key'] = ak;
+        const r = await fetch(base + path, Object.assign({}, opts || {}, { headers }));
+        const txt = await r.text();
+        let data = null;
+        try { data = JSON.parse(txt); } catch {}
+        if (!r.ok) {
+          const msg = (data && data.detail) ? data.detail : `HTTP ${r.status}`;
+          throw new Error(r.status === 401 ? `401 Unauthorized — enter GECKO_API_KEY` : msg);
+        }
+        return data;
+      }
+      function dirCls(d) {
+        if (d === 'BULLISH' || d === 'BUY CE' || d === 'ACTIVE_24_7' || d === 'ACTIVE_MARKET_OPEN' || d === 'PROVEN_OOS_EDGE') return 'hub-g';
+        if (d === 'BEARISH' || d === 'BUY PE' || d === 'VETO' || d === 'NO_EDGE') return 'hub-r';
+        if (d === 'LIVE' || d === 'ACTIVE_ALL_DAY') return 'hub-t';
+        return 'hub-m';
+      }
+      window.openHub = () => {
+        const m = document.getElementById('p5-hub-modal');
+        if (!m) return;
+        const uEl = document.getElementById('hub-url');
+        const kEl = document.getElementById('hub-apikey');
+        if (uEl && !uEl.value) uEl.value = (typeof keys !== 'undefined' && keys.backend) ? keys.backend : ((location.protocol==='http:'||location.protocol==='https:') ? location.origin : '');
+        if (kEl && !kEl.value && typeof keys !== 'undefined' && keys.backendKey) kEl.value = keys.backendKey;
+        const hl = document.getElementById('hub-health-link');
+        if (hl) hl.href = (hubBase() || '') + '/health';
+        m.classList.add('open');
+        hubRefreshAll();
+      };
+      window.closeHub = () => {
+        const m = document.getElementById('p5-hub-modal');
+        if (m) m.classList.remove('open');
+      };
+      window.hubSaveAndRefresh = () => {
+        const u = (document.getElementById('hub-url')?.value || '').trim();
+        const k = (document.getElementById('hub-apikey')?.value || '').trim();
+        if (typeof keys !== 'undefined') {
+          keys.backend = u;
+          keys.backendKey = k;
+          if (typeof save === 'function') save('gt_keys', keys);
+          if (typeof syncSettings === 'function') syncSettings();
+        }
+        const hl = document.getElementById('hub-health-link');
+        if (hl) hl.href = (hubBase() || '') + '/health';
+        hubRefreshAll();
+      };
+      window.hubLoadHealth = async () => {
+        const pill = document.getElementById('hub-ver-pill');
+        const sub = document.getElementById('hub-conn-sub');
+        const out = document.getElementById('hub-health-out');
+        try {
+          const h = await hubFetch('/api/health');
+          pill.textContent = `v${h.version} LIVE`;
+          pill.className = 'hub-pill hub-g';
+          sub.textContent = `Connected: ${hubBase()} · uptime ${h.uptime_sec}s · cycle #${h.cycle}`;
+          const db = h.database || {}, c = h.cache || {}, cfg = h.config || {};
+          out.innerHTML = `
+            <div class="hub-kv"><small>Auth Guard</small><strong>${cfg.auth_required ? 'PROTECTED' : 'DEV OPEN'}</strong></div>
+            <div class="hub-kv"><small>SQLite DB</small><strong>v${esc(db.schema_version)} · ${esc(String(db.journal_mode||'').toUpperCase())}</strong></div>
+            <div class="hub-kv"><small>Proxy Cache</small><strong>${esc(c.hit_rate_pct||0)}% hit (${esc(c.active_entries||0)} active)</strong></div>
+            <div class="hub-kv"><small>Saved State</small><strong>${esc(db.news_items||0)} news · ${esc(db.agent_votes_logged||0)} votes</strong></div>
+          `;
+        } catch (e) {
+          pill.textContent = 'OFFLINE';
+          pill.className = 'hub-pill hub-r';
+          sub.textContent = e.message;
+          out.innerHTML = `<div class="hub-note" style="color:#ef4444;">${esc(e.message)}</div>`;
+        }
+      };
+      window.hubLoadHive = async () => {
+        const aid = document.getElementById('hub-asset')?.value || 'BTCUSDT';
+        const pill = document.getElementById('hub-judge-pill');
+        const out = document.getElementById('hub-hive-out');
+        const newsOut = document.getElementById('hub-news-out');
+        out.textContent = `Loading ${aid} Hive Mind votes...`;
+        try {
+          const [hv, nw] = await Promise.all([hubFetch(`/api/hive/${encodeURIComponent(aid)}`), hubFetch('/api/news/24h')]);
+          const hm = hv.hive_mind || {};
+          pill.textContent = `${hm.decision || 'WAIT'} · trust ${hm.composite_trust || 0}%`;
+          pill.className = `hub-pill ${dirCls(hm.decision)}`;
+          const votes = (hm.votes || []).map(v => `
+            <div class="hub-vote">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <strong style="font-size:12px;">${esc(String(v.agent||'').toUpperCase())}</strong>
+                <span class="hub-pill ${dirCls(v.direction)}">${esc(v.direction)}</span>
+              </div>
+              <div class="mono" style="font-size:11px;color:#cbd5e1;">score ${Number(v.signed_score||0)>=0?'+':''}${Number(v.signed_score||0).toFixed(1)} · trust ${Math.round(Number(v.trust||0)*100)}% · ${esc(v.status)}</div>
+              <div class="hub-note">${esc(v.reason)}</div>
+            </div>`).join('');
+          const w = hm.weights_used || {};
+          out.innerHTML = `
+            <div class="hub-grid">${votes}</div>
+            <div class="hub-note" style="margin-top:8px;">
+              <strong>Weights (${esc(w.source||'baseline')}):</strong> Chart ${Math.round((w.chart||0)*100)}% · News ${Math.round((w.news||0)*100)}% · Macro ${Math.round((w.macro||0)*100)}% ·
+              <span>Gemini used: <strong>${hm.gemini_used ? 'YES' : 'NO'}</strong></span> ·
+              <span>${esc(hm.conviction_note||'')}</span>
+            </div>`;
+          const nItems = (nw.items || []).slice(0, 4).map(x => `
+            <tr>
+              <td><span class="hub-pill ${dirCls(x.direction)}">${esc(x.direction)}</span></td>
+              <td>${esc(x.country)} · ${Math.round(x.age_minutes||0)}m · w=${Number(x.decay_weight||0).toFixed(2)}</td>
+              <td>${esc(String(x.text||'').slice(0, 95))}</td>
+            </tr>`).join('');
+          newsOut.innerHTML = nItems
+            ? `<div class="hub-note" style="margin-bottom:4px;"><strong>24h Deduplicated News:</strong> ${esc(nw.count)} items (6h half-life decay)</div><div style="overflow-x:auto;"><table class="hub-tbl"><thead><tr><th>Dir</th><th>Age / Decay</th><th>Headline</th></tr></thead><tbody>${nItems}</tbody></table></div>`
+            : `<div class="hub-note">No 24h RSS headlines cached yet (wait 3–10s after server boot).</div>`;
+        } catch (e) {
+          pill.textContent = 'ERR';
+          pill.className = 'hub-pill hub-r';
+          out.innerHTML = `<span style="color:#ef4444;">${esc(e.message)}</span>`;
+          newsOut.innerHTML = '';
+        }
+      };
+      window.hubRunWalkForward = async () => {
+        const aid = document.getElementById('hub-asset')?.value || 'BTCUSDT';
+        const out = document.getElementById('hub-wf-out');
+        out.textContent = `Fetching deep history & running 3-fold walk-forward for ${aid} (fees + slippage + same-candle=LOSS)...`;
+        try {
+          const r = await hubFetch(`/api/trading/walkforward/${encodeURIComponent(aid)}?interval=1h&horizon=16`);
+          const vCls = dirCls(r.edge_verdict);
+          const bins = (r.reliability_bins || []).map(b => `<tr><td>${esc(b.bucket)}</td><td>${esc(b.n_trades)}</td><td>${b.predicted_pct==null?'—':esc(b.predicted_pct)+'%'}</td><td>${b.actual_tp_before_sl_pct==null?'—':esc(b.actual_tp_before_sl_pct)+'%'}</td></tr>`).join('');
+          out.innerHTML = `
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="hub-pill ${vCls}">${esc(r.edge_verdict)}</span>
+              <span class="hub-pill hub-t">Action: ${esc(r.recommended_action)}</span>
+              <span class="hub-note">${esc(r.history_source)} · ${esc(r.history_range)} (${esc(r.bars_total)} bars)</span>
+            </div>
+            <div class="hub-grid">
+              <div class="hub-kv"><small>OOS Trades</small><strong>${esc(r.trades_count)} (${esc(r.wins||0)}W/${esc(r.losses||0)}L)</strong></div>
+              <div class="hub-kv"><small>Gross / Costs / Net</small><strong style="font-size:12px;">${Number(r.gross_pnl||0).toFixed(0)} − ${(Number(r.total_fees_taxes||0)+Number(r.total_slippage||0)).toFixed(0)} = ${Number(r.net_pnl||0)>=0?'+':''}${Number(r.net_pnl||0).toFixed(0)}</strong></div>
+              <div class="hub-kv"><small>PF / TP-before-SL</small><strong>${esc(r.profit_factor)} / ${esc(r.tp_before_sl_pct||0)}%</strong></div>
+              <div class="hub-kv"><small>Brier / Both-Hit Loss</small><strong>${r.brier_score==null?'—':esc(r.brier_score)} / ${esc(r.both_hit_losses||0)}</strong></div>
+            </div>
+            <div class="hub-note" style="margin-top:8px;">
+              <strong>Simulated Option P&amp;L (NOT real chain):</strong> ${Number(r.sim_option_net_pnl||0)>=0?'+':''}${Number(r.sim_option_net_pnl||0).toFixed(0)} · ${esc(r.cost_profile)}<br/>
+              <strong>Probability Definition:</strong> ${esc(r.probability_definition)}<br/>
+              <strong>${esc(r.disclaimer)}</strong>
+            </div>
+            <table class="hub-tbl" style="margin-top:8px;"><thead><tr><th>Quality Bin</th><th>n</th><th>Pred TP%</th><th>Actual TP%</th></tr></thead><tbody>${bins}</tbody></table>
+          `;
+        } catch (e) {
+          out.innerHTML = `<span style="color:#ef4444;">${esc(e.message)}</span>`;
+        }
+      };
+      window.hubLoadEngine = async () => {
+        const pill = document.getElementById('hub-eng-pill');
+        const out = document.getElementById('hub-eng-out');
+        try {
+          const [st, al] = await Promise.all([hubFetch('/api/engine/status'), hubFetch('/api/alerts/recent')]);
+          const sch = st.schedules || {};
+          pill.textContent = st.recovered_from_restart ? `RECOVERED · #${st.cycle_count}` : `RUNNING · #${st.cycle_count}`;
+          pill.className = 'hub-pill hub-g';
+          const alertsHtml = (al.alerts || []).slice(0, 4).map(a => `<tr><td>${esc(a.time)}</td><td>${esc(a.level)}</td><td>${esc(a.asset)}</td><td>${esc(a.msg)}</td></tr>`).join('');
+          out.innerHTML = `
+            <div class="hub-grid">
+              <div class="hub-kv"><small>Crypto 24/7</small><strong class="${dirCls(sch.CRYPTO)}" style="border:none;background:none;">${esc(sch.CRYPTO)}</strong></div>
+              <div class="hub-kv"><small>India NSE/BSE</small><strong>${esc(sch.INDIA)}</strong></div>
+              <div class="hub-kv"><small>US / Global</small><strong>${esc(sch.US_GLOBAL)}</strong></div>
+              <div class="hub-kv"><small>News All Day</small><strong>${esc(sch.NEWS)}</strong></div>
+              <div class="hub-kv"><small>Idempotent Intents</small><strong>${esc(st.trade_intents_claimed)} (0 dupes)</strong></div>
+              <div class="hub-kv"><small>Heartbeat / Restart</small><strong>${esc(st.heartbeat_age_sec)}s · ${st.recovered_from_restart ? (st.was_clean_shutdown?'clean':'recovered') : 'fresh'}</strong></div>
+            </div>
+            <div class="hub-note" style="margin-top:8px;">Dedup suppressed: <strong>${esc(al.suppressed_duplicates||0)}</strong> · Push Telegram: <strong>${al.push_configured?.telegram?'ON':'OFF'}</strong> · Push Webhook: <strong>${al.push_configured?.webhook?'ON':'OFF'}</strong></div>
+            ${alertsHtml ? `<div style="overflow-x:auto;margin-top:6px;"><table class="hub-tbl"><thead><tr><th>Time</th><th>Lvl</th><th>Asset</th><th>Alert</th></tr></thead><tbody>${alertsHtml}</tbody></table></div>` : `<div class="hub-note" style="margin-top:6px;">No alerts emitted yet.</div>`}
+          `;
+        } catch (e) {
+          pill.textContent = 'OFFLINE';
+          pill.className = 'hub-pill hub-r';
+          out.innerHTML = `<span style="color:#ef4444;">${esc(e.message)}</span>`;
+        }
+      };
+      window.hubRefreshAll = () => { hubLoadHealth(); hubLoadHive(); hubLoadEngine(); };
+    })();
   </script>
 </body>
 </html>
