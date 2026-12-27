@@ -142,10 +142,21 @@ def age_decay_weight(age_sec: float, half_life_hours: float = HALF_LIFE_HOURS) -
     return round(math.pow(0.5, age_h / max(half_life_hours, 0.5)), 4)
 
 
+_SPECULATIVE_RE = re.compile(
+    r"(?:\?\s*|\b(?:will|could|would|might|should|may|if|whether|how to|prepare for|survive|history says|warning signs?|prediction|outlook|in 202[7-9]|in 203\d)\b)",
+    re.I,
+)
+
+
 def detect_major_events(text: str) -> List[Dict[str, Any]]:
+    raw = text or ""
+    is_speculative = bool(_SPECULATIVE_RE.search(raw))
     hits: List[Dict[str, Any]] = []
     for code, pat, scopes, veto_hours in _EVENT_PATTERNS:
-        if pat.search(text or ""):
+        if code in ("CRASH", "GEOPOLITICAL") and is_speculative:
+            # Skip opinion/question clickbait (e.g. "Will the Stock Market Crash in 2027? What History Says.")
+            continue
+        if pat.search(raw):
             hits.append({"code": code, "scopes": list(scopes), "veto_hours": veto_hours})
     return hits
 

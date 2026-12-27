@@ -35,12 +35,12 @@ def _precompute(candles: List[Dict[str, Any]]) -> Dict[str, List[float]]:
         gains = sum(max(0.0, closes[i] - closes[i - 1]) for i in range(1, 15))
         losses = sum(max(0.0, closes[i - 1] - closes[i]) for i in range(1, 15))
         ag, al = gains / 14.0, losses / 14.0
-        rsis[14] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+        rsis[14] = 50.0 if (ag == 0 and al == 0) else (100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al))
         for i in range(15, n):
             d = closes[i] - closes[i - 1]
             ag = (ag * 13.0 + (d if d > 0 else 0.0)) / 14.0
             al = (al * 13.0 + (-d if d < 0 else 0.0)) / 14.0
-            rsis[i] = 100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al)
+            rsis[i] = 50.0 if (ag == 0 and al == 0) else (100.0 if al == 0 else 100.0 - 100.0 / (1.0 + ag / al))
 
     atrs = [closes[0] * 0.005] * n
     tr_sum = 0.0

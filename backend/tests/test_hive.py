@@ -90,10 +90,13 @@ class TestNewsEngine24h(unittest.TestCase):
 
     def test_major_event_vetoes_are_targeted_and_scoped(self):
         self.assertFalse(detect_major_events("Best budget smartphone launches in India"))
+        self.assertFalse(detect_major_events("Will the Stock Market Crash in 2027? What History Says."))
+        self.assertFalse(detect_major_events("How to prepare for a market crash if stocks fall"))
         self.assertTrue(any(e["code"] == "RBI" for e in detect_major_events("RBI policy rate decision due today")))
         self.assertTrue(any(e["code"] == "FED_FOMC" for e in detect_major_events("FOMC rate hike surprises Wall Street")))
         self.assertTrue(any(e["code"] == "BUDGET" for e in detect_major_events("Union Budget fiscal deficit target announced")))
         self.assertTrue(any(e["code"] == "CRASH" for e in detect_major_events("Flash crash sends equities lower")))
+        self.assertTrue(any(e["code"] == "HALT_CIRCUIT" for e in detect_major_events("Trading halted after circuit breaker hit")))
 
         now_ts = time.time()
         rbi_item = enrich_news_item("RBI MPC holds repo rate steady", "INDIA", ["INDIA", "RBI"], "ET", fetched_ts=now_ts - 1800)

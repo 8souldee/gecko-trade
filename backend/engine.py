@@ -359,12 +359,19 @@ class GeckoEngine:
                 "macro": a["macro_score"],
             },
         }
+        est_costs = compute_round_trip_costs(sizing["notional"], asset)
         self.db.save_open_position(self.open_pos)
         self.log(
             side,
             f"[{source}] Paper {asset['name']} {strike} @ {asset['cur']}{entry} | "
-            f"Notional {sizing['notional']:.0f} (risk {sizing['risk_amount']:.0f}, {self.config.get('risk_per_trade_pct', 1.0)}%)",
+            f"Notional {sizing['notional']:.0f} (risk {sizing['risk_amount']:.0f}, est cost {est_costs['total_cost']:.0f})",
         )
+        if sizing["risk_amount"] > 0 and est_costs["total_cost"] >= sizing["risk_amount"] * 0.5:
+            self.log(
+                "RISK",
+                f"Fee drag alert: round-trip cost ({est_costs['total_cost']:.0f}) is "
+                f"{(est_costs['total_cost'] / sizing['risk_amount']) * 100:.0f}% of 1R risk ({sizing['risk_amount']:.0f})!",
+            )
         return self.open_pos
 
     def exit_position(self, reason: str = "Manual") -> Optional[Dict[str, Any]]:
