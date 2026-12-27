@@ -182,6 +182,38 @@ async def serve_gecko_logo():
     return FileResponse(p, media_type="image/png")
 
 
+@app.get("/styles.css")
+async def serve_styles_css():
+    p = FRONTEND_DIR / "styles.css"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="styles.css missing")
+    return FileResponse(p, media_type="text/css")
+
+
+@app.get("/app.js")
+async def serve_app_js():
+    p = FRONTEND_DIR / "app.js"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="app.js missing")
+    return FileResponse(p, media_type="application/javascript")
+
+
+@app.get("/icon-192.png")
+async def serve_icon_192():
+    p = FRONTEND_DIR / "icon-192.png"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="icon-192.png missing")
+    return FileResponse(p, media_type="image/png")
+
+
+@app.get("/icon-512.png")
+async def serve_icon_512():
+    p = FRONTEND_DIR / "icon-512.png"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="icon-512.png missing")
+    return FileResponse(p, media_type="image/png")
+
+
 @app.get("/api/engine/status")
 async def get_engine_status():
     return engine.engine_status()

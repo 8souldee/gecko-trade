@@ -24,7 +24,7 @@ from core.logging_setup import redact_secrets, setup_logging
 
 logger = setup_logging()
 
-SYMBOL_RE = re.compile(r"^[A-Z0-9^._&-]{1,20}$")
+SYMBOL_RE = re.compile(r"^[A-Z0-9^._&=-]{1,20}$")
 ALLOWED_INTERVALS = frozenset({"1m", "2m", "5m", "15m", "30m", "60m", "1h", "2h", "4h", "1d", "1wk", "1mo"})
 ALLOWED_BINANCE_INTERVALS = frozenset({"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d", "1w", "1M"})
 ALLOWED_RANGES = frozenset({"1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "max"})
