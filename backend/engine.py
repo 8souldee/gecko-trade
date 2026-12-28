@@ -465,7 +465,11 @@ class GeckoEngine:
             await self.news.refresh_if_stale(ttl_sec=180)
         if plan["poll_global_indices"]:
             await self.refresh_global_indices_if_stale(ttl_sec=60)
-        for aid in plan["targets"]:
+        targets = list(plan["targets"])
+        empty_aids = [a["id"] for a in ASSETS if len(self.market.candles[a["id"]]) == 0 and a["id"] not in targets]
+        if empty_aids:
+            targets.extend(empty_aids[:2])
+        for aid in targets:
             await self.market.refresh_asset(aid, interval=self.timeframe)
 
         # Resolve previously logged Hive votes strictly using future candles (zero look-ahead)

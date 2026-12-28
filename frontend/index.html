@@ -323,12 +323,33 @@
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" id="ipoHubCard">
           <div class="card-head">
-            <span class="card-title">Mainboard IPOs</span>
-            <button type="button" class="btn btn-sm" id="refreshIposBtn">Load</button>
+            <span class="card-title">Mainboard IPO Research Hub</span>
+            <div class="pill-group">
+              <span class="dim" style="font-size:10px;" id="ipoSnapshotLbl"></span>
+              <button type="button" class="btn btn-sm" id="refreshIposBtn">Refresh</button>
+            </div>
           </div>
-          <div id="ipoList" class="muted" style="font-size:12px;">Tap Load to query <code>/api/ipos</code> from your backend. No fake GMP values are shown when offline.</div>
+          <div class="search-row" style="margin-bottom:8px;">
+            <input type="search" class="input" id="ipoSearchInput" placeholder="Research any IPO (e.g. Transline, Oswal, Indo-MIM)…" autocomplete="off">
+            <button type="button" class="btn btn-sm btn-teal" id="ipoAnalyzeBtn">Analyze</button>
+          </div>
+          <div id="ipoAnalyzeResult" class="hidden" style="margin-bottom:10px;"></div>
+          <div class="pill-group" id="ipoFilterPills" style="margin-bottom:10px;">
+            <button type="button" class="seg-btn active" data-if="ALL">All</button>
+            <button type="button" class="seg-btn" data-if="OPEN">Open Now</button>
+            <button type="button" class="seg-btn" data-if="LISTING">Listing / Closed</button>
+            <button type="button" class="seg-btn" data-if="LISTED">Listed</button>
+          </div>
+          <div id="ipoList" class="ipo-grid muted" style="font-size:12px;">Open Markets while connected to backend to load verified Dec 2026 IPO research, GMP, financials, buyers &amp; competitors.</div>
+          <div id="ipoNewsWrap" class="hidden" style="margin-top:12px;">
+            <div class="card-title" style="margin-bottom:6px;">Live IPO Headlines (Google News RSS)</div>
+            <div class="news-list" id="ipoNewsList"></div>
+          </div>
+          <div class="honesty-note" id="ipoDisclaimer" style="margin-top:10px;">
+            GMP is unofficial, unregulated grey-market sentiment — never guaranteed. Always check official SEBI/NSE/BSE RHP filings before applying.
+          </div>
         </section>
       </main>
 

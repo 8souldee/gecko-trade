@@ -26,7 +26,10 @@ def _env_float(name: str, default: float, lo: float, hi: float) -> float:
 
 DEFAULT_PROXY_HOSTS: FrozenSet[str] = frozenset({
     "query1.finance.yahoo.com",
+    "query2.finance.yahoo.com",
+    "finance.yahoo.com",
     "fc.yahoo.com",
+    "www.screener.in",
     "data-api.binance.vision",
     "nsearchives.nseindia.com",
     "economictimes.indiatimes.com",
@@ -40,7 +43,7 @@ DEFAULT_PROXY_HOSTS: FrozenSet[str] = frozenset({
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Gecko Trade API"
-    version: str = "9.9.0-p7"
+    version: str = "9.10.0-p8"
     env: str = field(default_factory=lambda: os.getenv("GECKO_ENV", "dev").strip().lower())
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").strip().upper())
     api_key: str = field(default_factory=lambda: os.getenv("GECKO_API_KEY", "").strip())

@@ -111,6 +111,11 @@
     fundData: null,
     fundLoading: false,
     fundError: "",
+    ipoFilter: "ALL",
+    ipoData: [],
+    ipoNews: [],
+    ipoSnapshot: "",
+    ipoDisclaimer: "",
     newsFilter: "ALL",
     backendOnline: false,
     backendStatus: "offline",
@@ -240,6 +245,7 @@
       loadGlobalIndices();
       renderScanner();
       renderStockSearch($("stockSearchInput").value);
+      loadIpos();
     } else if (tab === "news") {
       loadNews24h();
     } else if (tab === "proof") {
@@ -400,8 +406,13 @@
     renderDeskHero();
     renderChartOverlayState();
     drawMainChart();
-    if (!CORE_ASSETS.find((c) => c.id === asset.id) || !state.backendOnline) {
+    const hasMatchingBackend =
+      state.backendOnline &&
+      state.activeAnalysis?.hive_mind &&
+      state.activeAnalysis?.asset?.id === asset.id;
+    if (!hasMatchingBackend) {
       renderOfflineHivePreview();
+      renderWhySignal();
     }
   };
 
@@ -506,7 +517,8 @@
 
     const lastBar = state.candles.length ? state.candles[state.candles.length - 1] : null;
     const prevBar = state.candles.length > 1 ? state.candles[state.candles.length - 2] : null;
-    const rawPrice = lastBar ? lastBar.c : state.activeAnalysis?.last ?? null;
+    const aaMatches = state.activeAnalysis?.asset?.id === a.id;
+    const rawPrice = lastBar ? lastBar.c : aaMatches ? state.activeAnalysis?.last ?? null : null;
     const price = rawPrice !== null && Number(rawPrice) > 0 ? Number(rawPrice) : null;
 
     $("heroPrice").textContent = price !== null ? `${a.cur}${fmtNum(price, a.dec)}` : "—";
@@ -515,7 +527,7 @@
     if (lastBar && prevBar && prevBar.c > 0) {
       const refBar = state.tf === "1d" ? prevBar : state.candles[0];
       chgPct = ((lastBar.c - refBar.c) / refBar.c) * 100;
-    } else if (price !== null && state.activeAnalysis?.change_pct !== undefined) {
+    } else if (price !== null && aaMatches && state.activeAnalysis?.change_pct !== undefined) {
       chgPct = Number(state.activeAnalysis.change_pct);
     }
 
@@ -647,22 +659,33 @@
     const rsi = calcRSI(closes, 14);
     const score = (e9 > e21 ? 18 : -18) + (rsi > 58 ? 10 : rsi < 42 ? -10 : 0);
     const dir = score >= 12 ? "BULLISH" : score <= -12 ? "BEARISH" : "NEUTRAL";
+    const onlineNonCore = state.backendOnline;
+    const newsCnt = state.newsItems?.length || 0;
+    const idxLive = state.globalIndices?.live_count;
+    const idxTot = state.globalIndices?.total || 11;
+
     $("judgeDecision").textContent = "WAIT";
     $("judgeDecision").className = "judge-signal wait";
-    $("judgeSub").textContent = "Chart-only preview (News/Macro/Risk require backend)";
-    $("judgeGrade").textContent = "PARTIAL";
+    $("judgeSub").textContent = onlineNonCore
+      ? "Searched stock chart preview (full 4-agent vote runs on core 10)"
+      : "Chart-only preview (News/Macro/Risk require backend)";
+    $("judgeGrade").textContent = onlineNonCore ? "PREVIEW" : "PARTIAL";
     $("judgeGrade").className = "dir-chip neut";
     $("judgeConviction").textContent = `${Math.abs(score)}%`;
-    $("judgeTrust").textContent = "35%";
+    $("judgeTrust").textContent = onlineNonCore ? "50%" : "35%";
     $("judgeNetScore").textContent = `${score >= 0 ? "+" : ""}${score}`;
-    $("judgeWeightSource").textContent = "offline-preview";
+    $("judgeWeightSource").textContent = onlineNonCore ? "chart-preview" : "offline-preview";
     $("judgeVetoBox").classList.add("hidden");
 
     const cards = [
-      { ag: "CHART", d: dir, s: Math.abs(score) * 2, t: "70%", a: "live", r: `EMA9 ${e9 > e21 ? ">" : "<"} EMA21 · RSI ${rsi.toFixed(1)}` },
-      { ag: "NEWS", d: "OFFLINE", s: 0, t: "0%", a: "n/a", r: "Requires FastAPI backend RSS engine." },
-      { ag: "MACRO", d: "OFFLINE", s: 0, t: "0%", a: "n/a", r: "Requires FastAPI global-indices proxy." },
-      { ag: "RISK", d: "NEUTRAL", s: 30, t: "50%", a: "local", r: "Local preview forces WAIT until backend verifies news/macro." },
+      { ag: "CHART", d: dir, s: Math.abs(score) * 2, t: "70%", a: "chart", r: `EMA9 ${e9 > e21 ? ">" : "<"} EMA21 · RSI ${rsi.toFixed(1)} (${bars.length} real bars)` },
+      onlineNonCore
+        ? { ag: "NEWS", d: newsCnt > 0 ? "NEUTRAL" : "WAIT", s: newsCnt > 0 ? 35 : 0, t: newsCnt > 0 ? "60%" : "0%", a: "24h", r: newsCnt > 0 ? `${newsCnt} deduped 24h headlines loaded on News tab.` : "Waiting for RSS headlines." }
+        : { ag: "NEWS", d: "OFFLINE", s: 0, t: "0%", a: "n/a", r: "Requires FastAPI backend RSS engine." },
+      onlineNonCore
+        ? { ag: "MACRO", d: idxLive ? "NEUTRAL" : "WAIT", s: idxLive ? 40 : 0, t: idxLive ? "60%" : "0%", a: "live", r: idxLive ? `${idxLive}/${idxTot} global indices live via backend.` : "Open Markets to poll 11 global indices." }
+        : { ag: "MACRO", d: "OFFLINE", s: 0, t: "0%", a: "n/a", r: "Requires FastAPI global-indices proxy." },
+      { ag: "RISK", d: "NEUTRAL", s: 30, t: "50%", a: "guard", r: onlineNonCore ? "Searched stocks show WAIT until walk-forward proof is checked." : "Local preview forces WAIT until backend verifies news/macro." },
     ];
     $("hiveGrid").innerHTML = cards
       .map((c) => {
@@ -678,10 +701,20 @@
   };
 
   const renderWhySignal = () => {
-    const why = state.activeAnalysis?.hive_mind?.why_signal;
+    const matchesAsset = state.activeAnalysis?.asset?.id === state.activeAsset.id;
+    const why = matchesAsset ? state.activeAnalysis?.hive_mind?.why_signal : null;
     const list = $("whyList");
     if (!why) {
-      list.innerHTML = "<li>Connect your backend server to view full Chart, 24h News, Macro &amp; Risk factor breakdowns.</li>";
+      if (state.backendOnline && state.candles.length >= 25) {
+        const closes = state.candles.map((b) => b.c);
+        const e9 = calcEMA(closes, 9).at(-1);
+        const e21 = calcEMA(closes, 21).at(-1);
+        const rsi = calcRSI(closes, 14);
+        list.innerHTML = `<li><strong>${esc(state.activeAsset.name)}</strong> (${state.candles.length} real bars loaded): EMA9 ${e9 > e21 ? "above" : "below"} EMA21 · RSI ${rsi.toFixed(1)}.</li>
+          <li>Full automated 4-agent server scoring runs on the 10 core watchlist instruments; check Stock Fundamentals below for ratios &amp; financials.</li>`;
+      } else {
+        list.innerHTML = "<li>Connect your backend server to view full Chart, 24h News, Macro &amp; Risk factor breakdowns.</li>";
+      }
       return;
     }
     const map = {
@@ -775,7 +808,7 @@
     const ov = d.overview || {};
     const f = d.fundamentals || {};
     const fin = d.financials || {};
-    const fv = lookupFaceValue(state.activeAsset);
+    const fv = (lookupFaceValue(state.activeAsset) || String(f.face_value || "").replace(/^₹/, "")).trim();
     const val = (x) => (x !== null && x !== undefined && x !== "" ? String(x) : "—");
 
     if (state.fundTab === "overview") {
@@ -1262,33 +1295,145 @@
       .join("");
   };
 
+  const ipoCardHtml = (p) => {
+    const stage = String(p.stage || p.status || "INFO").toUpperCase();
+    const stCls = stage === "OPEN" ? "bull" : stage.includes("LISTED") ? "neut" : "neut";
+    return `<article class="ipo-card">
+      <div class="ipo-card-head">
+        <div>
+          <div class="ipo-card-name">${esc(p.name || p.company)}</div>
+          <div class="dim" style="font-size:11px;">${esc(p.sector || "")} · ${esc(p.board || "Mainboard")}</div>
+        </div>
+        <span class="dir-chip ${stCls}">${esc(stage)}</span>
+      </div>
+      <div class="ipo-card-gmp">GMP: ${esc(p.gmp || "Not reported")} <span class="dim" style="font-weight:500;font-size:10px;">(${esc(p.gmp_note || "Unofficial")})</span></div>
+      <div class="ipo-kv">
+        <div><span>Price Band</span><strong class="mono">${esc(p.price_band || "Check RHP")}</strong></div>
+        <div><span>Lot / Min</span><strong class="mono">${esc(p.lot_size || "Check RHP")}</strong></div>
+        <div><span>Bidding Dates</span><strong>${esc(p.dates || "—")}</strong></div>
+        <div><span>Listing Date</span><strong>${esc(p.listing_date || "—")}</strong></div>
+        <div><span>Issue Size</span><strong>${esc(p.issue_size || "Check RHP")}</strong></div>
+        <div><span>Subscription</span><strong>${esc(p.subscription || "—")}</strong></div>
+        <div><span>P/E · ROE · FV</span><strong class="mono">${esc(p.pe || "—")} · ${esc(p.roe || "—")} · ${esc(p.face_value || "—")}</strong></div>
+        <div><span>Financials</span><strong>${esc(p.financials || "Check RHP")}</strong></div>
+      </div>
+      <div class="ipo-detail-list">
+        <div><strong>What it makes:</strong> ${esc(p.makes || "Verify in official RHP.")}</div>
+        <div><strong>Who it sells to:</strong> ${esc(p.sells_to || "Verify customer mix in RHP.")}</div>
+        <div><strong>Competitors:</strong> ${esc(p.competitors || "Verify peers in RHP.")}</div>
+        <div><strong>Future &amp; risks:</strong> ${esc(p.future_outlook || "Read RHP risk factors carefully.")}</div>
+      </div>
+    </article>`;
+  };
+
+  const renderIpos = () => {
+    const el = $("ipoList");
+    if (!el) return;
+    if (state.ipoSnapshot) $("ipoSnapshotLbl").textContent = `Snapshot: ${state.ipoSnapshot}`;
+    if (state.ipoDisclaimer) $("ipoDisclaimer").textContent = state.ipoDisclaimer;
+
+    const f = state.ipoFilter || "ALL";
+    const list = (state.ipoData || []).filter((p) => {
+      const st = String(p.stage || "").toUpperCase();
+      if (f === "ALL") return true;
+      if (f === "OPEN") return st === "OPEN" || st === "UPCOMING";
+      if (f === "LISTING") return st.includes("LISTING") || st === "CLOSED";
+      if (f === "LISTED") return st === "LISTED";
+      return true;
+    });
+    el.innerHTML = list.length
+      ? list.map(ipoCardHtml).join("")
+      : `<div class="muted" style="font-size:12px;">No IPOs match filter "${esc(f)}".</div>`;
+
+    const nw = $("ipoNewsWrap");
+    const nl = $("ipoNewsList");
+    if (nw && nl) {
+      if (state.ipoNews && state.ipoNews.length) {
+        nw.classList.remove("hidden");
+        nl.innerHTML = state.ipoNews
+          .map(
+            (n) => `<div class="news-item">
+              <div class="headline" style="font-size:12px;">${n.link && /^https?:\/\//i.test(n.link) ? `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;">${esc(n.title)}</a>` : esc(n.title)}</div>
+              <div class="news-meta"><span>${esc(n.pub_date || "")}</span></div>
+            </div>`
+          )
+          .join("");
+      } else {
+        nw.classList.add("hidden");
+      }
+    }
+  };
+
   const loadIpos = async () => {
     const el = $("ipoList");
+    if (!el) return;
     if (!state.backendOnline) {
       el.innerHTML = `<span class="warn">Backend offline — connect FastAPI server in Settings to load /api/ipos.</span>`;
       return;
     }
-    el.textContent = "Loading IPOs…";
+    el.textContent = "Loading verified IPO research…";
     try {
-      const data = await apiFetch("/api/ipos");
-      const ipos = data.ipos || [];
-      if (!ipos.length) {
-        el.textContent = "No mainboard IPO records returned.";
-        return;
-      }
-      el.innerHTML = `<div class="stock-results">${ipos
-        .slice(0, 8)
-        .map(
-          (p) => `<div class="stock-row">
-            <div class="meta">
-              <div class="sym">${esc(p.name || p.company)}</div>
-              <div class="nm">${esc(p.status || "Status unknown")} · ${esc(p.price_band || p.sector || "")}</div>
-            </div>
-          </div>`
-        )
-        .join("")}</div>`;
+      const data = await apiFetch("/api/ipos", { timeoutMs: 15000 });
+      state.ipoData = data.ipos || [];
+      state.ipoNews = data.news || [];
+      state.ipoSnapshot = data.snapshot_date || "";
+      state.ipoDisclaimer = data.gmp_disclaimer || "";
+      renderIpos();
     } catch (e) {
       el.innerHTML = `<span class="neg">${esc(e.message)}</span>`;
+    }
+  };
+
+  const analyzeCustomIpo = async () => {
+    const inp = $("ipoSearchInput");
+    const out = $("ipoAnalyzeResult");
+    const name = (inp?.value || "").trim();
+    if (!name) {
+      toast("Enter an IPO name first (e.g. Transline, Oswal, Indo-MIM).");
+      return;
+    }
+    if (!state.backendOnline) {
+      out.classList.remove("hidden");
+      out.innerHTML = `<div class="banner warn" style="margin:0;"><span>Connect your backend server in Settings to research custom IPOs.</span></div>`;
+      return;
+    }
+    out.classList.remove("hidden");
+    out.innerHTML = `<div class="muted" style="font-size:12px;">Researching "${esc(name)}"…</div>`;
+    $("ipoAnalyzeBtn").disabled = true;
+    try {
+      const r = await apiFetch("/api/ipo/analyze", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+        timeoutMs: 25000,
+      });
+      const matchedHtml = r.matched_ipo ? ipoCardHtml(r.matched_ipo) : "";
+      const newsHtml = (r.news || []).length
+        ? `<div class="news-list" style="margin-top:8px;">${r.news
+            .map(
+              (n) => `<div class="news-item">
+                <div class="headline" style="font-size:12px;">${n.link && /^https?:\/\//i.test(n.link) ? `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer" style="color:inherit;">${esc(n.title)}</a>` : esc(n.title)}</div>
+                <div class="news-meta"><span>${esc(n.pub_date || "")}</span></div>
+              </div>`
+            )
+            .join("")}</div>`
+        : "";
+      const chkHtml = (r.checklist || []).length
+        ? `<ul class="why-list" style="margin-top:6px;">${r.checklist.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`
+        : "";
+      out.innerHTML = `<div class="card" style="background:var(--surface-2);padding:12px;">
+        <div class="card-head" style="margin-bottom:6px;">
+          <span class="card-title">Research: ${esc(r.name)}</span>
+          <span class="dim" style="font-size:10px;">${esc(r.source || "")}</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);white-space:pre-wrap;">${esc(r.summary || "")}</div>
+        ${matchedHtml ? `<div style="margin-top:8px;">${matchedHtml}</div>` : ""}
+        ${newsHtml}
+        ${chkHtml}
+      </div>`;
+    } catch (e) {
+      out.innerHTML = `<div class="banner error" style="margin:0;"><span>${esc(e.message)}</span></div>`;
+    } finally {
+      $("ipoAnalyzeBtn").disabled = false;
     }
   };
 
@@ -1984,6 +2129,20 @@
       renderStockSearch("");
     });
     $("refreshIposBtn")?.addEventListener("click", loadIpos);
+    $("ipoAnalyzeBtn")?.addEventListener("click", analyzeCustomIpo);
+    $("ipoSearchInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        analyzeCustomIpo();
+      }
+    });
+    $("ipoFilterPills")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-if]");
+      if (!btn) return;
+      state.ipoFilter = btn.dataset.if;
+      document.querySelectorAll("[data-if]").forEach((b) => b.classList.toggle("active", b.dataset.if === state.ipoFilter));
+      renderIpos();
+    });
 
     // Proof
     $("runWfBtn")?.addEventListener("click", () => runWalkForward());

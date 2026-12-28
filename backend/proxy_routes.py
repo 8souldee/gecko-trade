@@ -7,6 +7,8 @@ Gemini relays with zero CORS blocks, strict host allowlists, TTL caching, and re
 from __future__ import annotations
 
 import asyncio
+import html
+import re
 import time
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
@@ -566,43 +568,278 @@ def _parse_quote_summary(sym: str, res: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-async def _fetch_yahoo_fundamentals_raw(sym: str, timeout_sec: float) -> Dict[str, Any]:
-    hdrs = {"User-Agent": "Mozilla/5.0"}
+_CHROME_HDRS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
+
+def _strip_tags(raw_html: str) -> str:
+    txt = html.unescape(re.sub(r"<[^>]+>", " ", raw_html or ""))
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _parse_num_str(s: Optional[str]) -> Optional[float]:
+    if not s:
+        return None
+    cleaned = s.replace(",", "").replace("%", "").replace("₹", "").strip()
+    try:
+        return float(cleaned)
+    except Exception:
+        return None
+
+
+def _parse_screener_html(sym: str, raw_html: str) -> Optional[Dict[str, Any]]:
+    if "Stock P/E" not in raw_html and "Market Cap" not in raw_html:
+        return None
+    m_title = re.search(r"<h1[^>]*>(.*?)</h1>", raw_html, re.S)
+    name = _strip_tags(m_title.group(1)) if m_title else sym
+
+    ratios: Dict[str, str] = {}
+    for k, v in re.findall(
+        r'<span class="name">\s*([^<]+?)\s*</span>.*?<span class="number">([^<]+)</span>',
+        raw_html,
+        re.S,
+    ):
+        ratios[k.strip()] = v.strip()
+
+    m_hl = re.search(
+        r'<span class="name">\s*High / Low\s*</span>.*?<span class="number">([^<]+)</span>\s*/\s*<span class="number">([^<]+)</span>',
+        raw_html,
+        re.S,
+    )
+    w_high, w_low = (m_hl.group(1).strip(), m_hl.group(2).strip()) if m_hl else (None, None)
+
+    m_about = re.search(r'class="sub show-more-box about"[^>]*>(.*?)</div>', raw_html, re.S)
+    about = _strip_tags(m_about.group(1)) if m_about else ""
+    if len(about) > 700:
+        about = about[:697].rsplit(" ", 1)[0] + "…"
+
+    def _extract_table_rows(section_id: str) -> List[Dict[str, Any]]:
+        msec = re.search(rf'id="{section_id}".*?<table.*?>(.*?)</table>', raw_html, re.S)
+        if not msec:
+            return []
+        tbl = msec.group(1)
+        ths = [_strip_tags(x) for x in re.findall(r"<th[^>]*>(.*?)</th>", tbl, re.S)]
+        periods = [p for p in ths if p and p.upper() != "TTM"][-4:]
+        if not periods:
+            return []
+        sales_vals: List[str] = []
+        profit_vals: List[str] = []
+        margin_vals: List[str] = []
+        for rw in re.findall(r"<tr[^>]*>(.*?)</tr>", tbl, re.S)[1:]:
+            cells = [_strip_tags(x) for x in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", rw, re.S)]
+            if not cells:
+                continue
+            label = cells[0].replace("+", "").strip().lower()
+            vals = cells[1:len(ths)]
+            # Align to the same 4 period slots excluding TTM if present
+            if ths and ths[-1].upper() == "TTM" and len(vals) >= 2:
+                vals = vals[:-1]
+            tail = vals[-len(periods):]
+            if label.startswith(("sales", "revenue")) and not sales_vals:
+                sales_vals = tail
+            elif label.startswith("net profit") and not profit_vals:
+                profit_vals = tail
+            elif label.startswith(("opm", "financing margin")) and not margin_vals:
+                margin_vals = tail
+        out = []
+        for i, per in enumerate(periods):
+            rev = sales_vals[i] if i < len(sales_vals) else None
+            prof = profit_vals[i] if i < len(profit_vals) else None
+            marg = margin_vals[i] if i < len(margin_vals) else None
+            out.append({
+                "period": per,
+                "revenue": f"₹{rev} Cr" if rev else None,
+                "profit": f"₹{prof} Cr" if prof else None,
+                "margin": f"{marg}%" if marg and not marg.endswith("%") else marg,
+            })
+        return out
+
+    yearly = _extract_table_rows("profit-loss")
+    quarterly = _extract_table_rows("quarters")
+
+    m_pros = re.search(r'class="pros"[^>]*>(.*?)</div>', raw_html, re.S)
+    m_cons = re.search(r'class="cons"[^>]*>(.*?)</div>', raw_html, re.S)
+    pros = [_strip_tags(x) for x in re.findall(r"<li>(.*?)</li>", m_pros.group(1), re.S)][:3] if m_pros else []
+    cons = [_strip_tags(x) for x in re.findall(r"<li>(.*?)</li>", m_cons.group(1), re.S)][:3] if m_cons else []
+
+    pe_raw = _parse_num_str(ratios.get("Stock P/E"))
+    roe_raw = _parse_num_str(ratios.get("ROE"))
+    roce_raw = _parse_num_str(ratios.get("ROCE"))
+    bv_raw = _parse_num_str(ratios.get("Book Value"))
+    px_raw = _parse_num_str(ratios.get("Current Price"))
+    pb_fmt = f"{px_raw / bv_raw:.2f}" if px_raw and bv_raw and bv_raw > 0 else None
+
+    items: List[Dict[str, str]] = []
+    passed = 0
+    checked = 0
+    if pe_raw and pe_raw > 0:
+        checked += 1
+        st = "PASS" if pe_raw <= 22 else ("WARN" if pe_raw <= 38 else "FAIL")
+        if st == "PASS":
+            passed += 1
+        items.append({"label": "P/E Ratio", "state": st, "note": f"{pe_raw:.1f}x (benchmark <=22x)"})
+    if roe_raw is not None:
+        checked += 1
+        st = "PASS" if roe_raw >= 15 else ("WARN" if roe_raw >= 8 else "FAIL")
+        if st == "PASS":
+            passed += 1
+        items.append({"label": "ROE", "state": st, "note": f"{roe_raw:.2f}% (>=15% efficiency)"})
+    if roce_raw is not None:
+        checked += 1
+        st = "PASS" if roce_raw >= 15 else ("WARN" if roce_raw >= 9 else "FAIL")
+        if st == "PASS":
+            passed += 1
+        items.append({"label": "ROCE", "state": st, "note": f"{roce_raw:.2f}% (>=15% capital return)"})
+    for p in pros[:2]:
+        items.append({"label": "Screener Pro", "state": "PASS", "note": p[:140]})
+    for c in cons[:2]:
+        items.append({"label": "Screener Risk", "state": "WARN", "note": c[:140]})
+
+    if checked == 0:
+        verdict = "INSUFFICIENT DATA"
+    elif passed / checked >= 0.66:
+        verdict = "STRONG QUALITY"
+    elif passed / checked >= 0.33:
+        verdict = "MIXED / WAIT"
+    else:
+        verdict = "WEAK / EXPENSIVE"
+
+    mcap_str = ratios.get("Market Cap")
+    return {
+        "symbol": sym,
+        "overview": {
+            "name": name,
+            "exchange": "NSE/BSE",
+            "currency": "INR",
+            "price": px_raw,
+            "sector": "India Equity",
+            "industry": "Screener.in Verified",
+            "website": "",
+            "employees": None,
+            "market_cap": f"₹{mcap_str} Cr" if mcap_str else None,
+            "market_cap_label": "Market Cap",
+            "week52_low": f"₹{w_low}" if w_low else None,
+            "week52_high": f"₹{w_high}" if w_high else None,
+            "beta": None,
+            "analyst_rec": "CHECK FILINGS",
+            "analyst_target": None,
+            "analyst_count": None,
+            "summary": about,
+        },
+        "fundamentals": {
+            "pe_trailing": ratios.get("Stock P/E"),
+            "pe_forward": None,
+            "pb_ratio": pb_fmt,
+            "peg_ratio": None,
+            "roe": f"{ratios['ROE']}%" if ratios.get("ROE") else None,
+            "roa": f"{ratios['ROCE']}% (ROCE)" if ratios.get("ROCE") else None,
+            "eps_trailing": None,
+            "book_value": f"₹{ratios['Book Value']}" if ratios.get("Book Value") else None,
+            "div_yield": f"{ratios['Dividend Yield']}%" if ratios.get("Dividend Yield") else None,
+            "debt_to_equity": None,
+            "current_ratio": None,
+            "total_cash": None,
+            "total_debt": None,
+            "free_cashflow": None,
+            "profit_margin": None,
+            "operating_margin": None,
+            "revenue_growth": None,
+            "earnings_growth": None,
+            "face_value": f"₹{ratios['Face Value']}" if ratios.get("Face Value") else None,
+        },
+        "financials": {
+            "yearly": yearly,
+            "quarterly": quarterly,
+        },
+        "checklist": {
+            "verdict": verdict,
+            "passed": passed,
+            "checked": checked,
+            "items": items,
+            "note": "Simple rule-based ratio checklist (not a buy/sell recommendation or profit guarantee).",
+        },
+        "source": "screener.in (consolidated/standalone)",
+        "disclaimer": "Educational screening data only from Screener.in — verify with official NSE/BSE filings before investing.",
+    }
+
+
+async def _fetch_screener_fundamentals_raw(sym: str, timeout_sec: float) -> Optional[Dict[str, Any]]:
+    base = re.sub(r"\.(NS|BO)$", "", sym, flags=re.I)
+    urls = [
+        f"https://www.screener.in/company/{base}/consolidated/",
+        f"https://www.screener.in/company/{base}/",
+    ]
+    async with httpx.AsyncClient(headers=_CHROME_HDRS, timeout=timeout_sec, follow_redirects=True) as client:
+        for url in urls:
+            try:
+                r = await client.get(url)
+                if r.status_code == 200:
+                    parsed = _parse_screener_html(sym, r.text)
+                    if parsed:
+                        return parsed
+            except Exception:
+                continue
+    return None
+
+
+async def _fetch_yahoo_fundamentals_raw(sym: str, timeout_sec: float) -> Dict[str, Any]:
+    # 1. Primary for Indian NSE/BSE stocks: Screener.in (immune to Yahoo datacenter HTTP 429)
+    if sym.upper().endswith((".NS", ".BO")):
+        sc = await _fetch_screener_fundamentals_raw(sym, timeout_sec)
+        if sc:
+            return sc
+
+    # 2. Yahoo Finance quoteSummary fallback with Chrome UA + query1/query2 crumb rotation
     async def _refresh_crumb() -> None:
-        async with httpx.AsyncClient(headers=hdrs, timeout=timeout_sec, follow_redirects=True) as client:
-            await client.get("https://fc.yahoo.com")
-            cr = await client.get("https://query1.finance.yahoo.com/v1/test/getcrumb")
-            crumb_txt = cr.text.strip()
-            if cr.status_code != 200 or not crumb_txt or "<html" in crumb_txt.lower():
-                raise RuntimeError(f"Yahoo crumb unavailable (HTTP {cr.status_code})")
-            _yahoo_session["crumb"] = crumb_txt
-            _yahoo_session["cookies"] = client.cookies
-            _yahoo_session["ts"] = time.time()
+        last_err = "Yahoo crumb unavailable"
+        for seed_url in ("https://fc.yahoo.com", f"https://finance.yahoo.com/quote/{sym}/"):
+            for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+                try:
+                    async with httpx.AsyncClient(headers=_CHROME_HDRS, timeout=timeout_sec, follow_redirects=True) as client:
+                        await client.get(seed_url)
+                        cr = await client.get(f"https://{host}/v1/test/getcrumb")
+                        crumb_txt = cr.text.strip()
+                        if cr.status_code == 200 and crumb_txt and "<html" not in crumb_txt.lower():
+                            _yahoo_session["crumb"] = crumb_txt
+                            _yahoo_session["cookies"] = client.cookies
+                            _yahoo_session["host"] = host
+                            _yahoo_session["ts"] = time.time()
+                            return
+                        last_err = f"Yahoo crumb HTTP {cr.status_code} ({host})"
+                except Exception as exc:
+                    last_err = redact_secrets(str(exc))[:120]
+        raise RuntimeError(last_err)
 
     async with _yahoo_lock:
         if not _yahoo_session["crumb"] or (time.time() - _yahoo_session["ts"]) > 2400:
             await _refresh_crumb()
 
     for attempt in range(2):
+        host = _yahoo_session.get("host") or "query2.finance.yahoo.com"
         async with httpx.AsyncClient(
-            headers=hdrs,
+            headers=_CHROME_HDRS,
             cookies=_yahoo_session["cookies"],
             timeout=timeout_sec,
             follow_redirects=True,
         ) as client:
             resp = await client.get(
-                f"https://query1.finance.yahoo.com/v10/finance/quoteSummary/{sym}",
+                f"https://{host}/v10/finance/quoteSummary/{sym}",
                 params={"modules": _FUND_MODULES, "crumb": _yahoo_session["crumb"]},
             )
-        if resp.status_code == 401 and attempt == 0:
+        if resp.status_code in (401, 429) and attempt == 0:
             async with _yahoo_lock:
                 await _refresh_crumb()
             continue
         if resp.status_code == 404:
-            raise HTTPException(status_code=404, detail=f"No Yahoo fundamentals found for {sym}")
+            raise HTTPException(status_code=404, detail=f"No fundamentals found for {sym}")
         if resp.status_code != 200:
-            raise HTTPException(status_code=502, detail=f"Yahoo fundamentals HTTP {resp.status_code}")
+            raise HTTPException(status_code=502, detail=f"Fundamentals HTTP {resp.status_code} ({host})")
         results = (resp.json().get("quoteSummary") or {}).get("result") or []
         if not results:
             raise HTTPException(status_code=404, detail=f"Empty fundamentals result for {sym}")

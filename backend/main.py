@@ -25,7 +25,7 @@ from core.http_client import metrics as http_metrics
 from core.logging_setup import redact_secrets, setup_logging
 from engine import GeckoEngine
 from health_page import render_health_html
-from ipo_stocks import MAINBOARD_IPOS, analyze_custom_ipo, list_stock_profiles
+from ipo_stocks import GMP_DISCLAIMER, MAINBOARD_IPOS, SNAPSHOT_DATE, analyze_custom_ipo, fetch_ipo_news, list_stock_profiles
 from market_data import ASSET_MAP
 from proxy_routes import fetch_global_indices_live, proxy_cache, router as proxy_router
 from security import (
@@ -233,7 +233,23 @@ async def get_recent_alerts():
 
 @app.get("/api/ipos")
 async def get_ipos():
-    return {"ipos": MAINBOARD_IPOS}
+    news_key = "ipo:google_news"
+    cached_news, is_stale, _ = proxy_cache.get(news_key, allow_stale=True)
+    if cached_news is None or is_stale:
+        fresh = await fetch_ipo_news("India Mainboard IPO GMP listing", limit=6)
+        if fresh:
+            proxy_cache.set(news_key, fresh, 600)
+            news = fresh
+        else:
+            news = cached_news or []
+    else:
+        news = cached_news
+    return {
+        "snapshot_date": SNAPSHOT_DATE,
+        "gmp_disclaimer": GMP_DISCLAIMER,
+        "ipos": MAINBOARD_IPOS,
+        "news": news,
+    }
 
 
 class IpoReq(BaseModel):

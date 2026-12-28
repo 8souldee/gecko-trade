@@ -15,7 +15,7 @@ KEYSTORE_PATH="${KEYSTORE_PATH:-$HOME/.android/gecko-v2-release.keystore}"
 KEYSTORE_PASS_FILE="${KEYSTORE_PASS_FILE:-$HOME/.android/gecko-v2-release.pass}"
 KEY_ALIAS="${KEY_ALIAS:-gecko}"
 
-OUT_APK="${OUT_APK:-$REPO_ROOT/downloads/GeckoTrade-v9.9.0-fundamentals.apk}"
+OUT_APK="${OUT_APK:-$REPO_ROOT/downloads/GeckoTrade-v9.10.0-ipo.apk}"
 WORK="$SCRIPT_DIR/build"
 
 if [[ ! -f "$KEYSTORE_PATH" || ! -f "$KEYSTORE_PASS_FILE" ]]; then

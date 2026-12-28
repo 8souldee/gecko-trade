@@ -467,6 +467,49 @@ class TestSecurityAndProxyRoutes(unittest.TestCase):
             self.assertTrue(r2.json()["cached"])
             self.assertEqual(mf.await_count, 1)
 
+    def test_screener_parser_and_ipos_hub(self):
+        from proxy_routes import _parse_screener_html
+        fake_html = '''
+        <h1>Sample India Ltd</h1>
+        <span class="name">Market Cap</span><span class="number">10,000</span>
+        <span class="name">Current Price</span><span class="number">500</span>
+        <span class="name">High / Low</span><span class="number">600</span> / <span class="number">400</span>
+        <span class="name">Stock P/E</span><span class="number">20.0</span>
+        <span class="name">Book Value</span><span class="number">250</span>
+        <span class="name">Dividend Yield</span><span class="number">1.0</span>
+        <span class="name">ROCE</span><span class="number">18.5</span>
+        <span class="name">ROE</span><span class="number">16.2</span>
+        <span class="name">Face Value</span><span class="number">5.0</span>
+        <div class="sub show-more-box about">Sample manufacturer.</div>
+        <div class="pros"><ul><li>Low debt</li></ul></div>
+        <div class="cons"><ul><li>Cyclical margin</li></ul></div>
+        <section id="quarters"><table><tr><th></th><th>Mar 2026</th><th>Jun 2026</th></tr>
+          <tr><td>Sales +</td><td>1,200</td><td>1,300</td></tr>
+          <tr><td>OPM %</td><td>15%</td><td>16%</td></tr>
+          <tr><td>Net Profit +</td><td>120</td><td>140</td></tr>
+        </table></section>
+        '''
+        parsed = _parse_screener_html("SAMPLE.NS", fake_html)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["overview"]["name"], "Sample India Ltd")
+        self.assertEqual(parsed["overview"]["market_cap"], "₹10,000 Cr")
+        self.assertEqual(parsed["fundamentals"]["pe_trailing"], "20.0")
+        self.assertEqual(parsed["fundamentals"]["roe"], "16.2%")
+        self.assertEqual(parsed["fundamentals"]["face_value"], "₹5.0")
+        self.assertEqual(parsed["checklist"]["verdict"], "STRONG QUALITY")
+        self.assertEqual(len(parsed["financials"]["quarterly"]), 2)
+
+        os.environ["GECKO_API_KEY"] = "test-fund-key-123"
+        with patch("main.fetch_ipo_news", new=AsyncMock(return_value=[{"title": "Test IPO News", "link": "https://example.com", "pub_date": "Mon"}])):
+            ri = self.client.get("/api/ipos", headers={"X-API-Key": "test-fund-key-123"})
+            self.assertEqual(ri.status_code, 200)
+            body = ri.json()
+            self.assertGreaterEqual(len(body["ipos"]), 8)
+            self.assertIn("makes", body["ipos"][0])
+            self.assertIn("sells_to", body["ipos"][0])
+            self.assertIn("competitors", body["ipos"][0])
+            self.assertEqual(len(body["news"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
