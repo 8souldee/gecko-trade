@@ -584,8 +584,35 @@ a:hover {
 #deskHiveCard { order: 4; }
 #deskActionCard { order: 5; }
 #deskWhyCard { order: 6; }
-#deskNewsCard { order: 7; }
-#deskProofCard { order: 8; }
+#deskFundCard { order: 7; }
+#deskNewsCard { order: 8; }
+#deskProofCard { order: 9; }
+
+.fund-summary {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.fund-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.fund-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: 12px;
+}
 
 /* Price Hero (Mockup A) */
 .price-hero {
@@ -1456,6 +1483,7 @@ a:hover {
   #deskHiveCard,
   #deskActionCard,
   #deskWhyCard,
+  #deskFundCard,
   #deskNewsCard,
   #deskProofCard {
     order: 0;

@@ -417,6 +417,56 @@ class TestSecurityAndProxyRoutes(unittest.TestCase):
             self.assertEqual(rg_on.json()["text"], "Mock analysis OK")
             self.assertNotIn("AIzaTestOnlyNeverLeakThisValue99999", rg_on.text)
 
+    def test_fundamentals_endpoint_and_checklist(self):
+        from proxy_routes import _parse_quote_summary, proxy_cache
+
+        os.environ["GECKO_API_KEY"] = "test-fund-key-123"
+        headers = {"X-API-Key": "test-fund-key-123"}
+        proxy_cache.clear()
+
+        # Auth enforced & symbol validated
+        self.assertEqual(self.client.get("/api/proxy/fundamentals?symbol=RELIANCE.NS").status_code, 401)
+        self.assertEqual(
+            self.client.get("/api/proxy/fundamentals?symbol=../bad", headers=headers).status_code,
+            400,
+        )
+
+        sample = {
+            "price": {"longName": "Test Corp", "currency": "INR", "regularMarketPrice": {"raw": 100.0}, "marketCap": {"fmt": "1.2T"}},
+            "assetProfile": {"sector": "Technology", "industry": "Software", "longBusinessSummary": "Test summary."},
+            "summaryDetail": {"trailingPE": {"raw": 18.0, "fmt": "18.0"}, "forwardPE": {"raw": 14.0, "fmt": "14.0"}, "fiftyTwoWeekLow": {"fmt": "80"}, "fiftyTwoWeekHigh": {"fmt": "120"}},
+            "defaultKeyStatistics": {"priceToBook": {"fmt": "3.2"}, "trailingEps": {"fmt": "5.5"}},
+            "financialData": {
+                "returnOnEquity": {"raw": 0.25, "fmt": "25.0%"},
+                "debtToEquity": {"raw": 20.0, "fmt": "20.0%"},
+                "profitMargins": {"raw": 0.18, "fmt": "18.0%"},
+                "freeCashflow": {"raw": 500.0, "fmt": "500B"},
+                "targetMeanPrice": {"raw": 125.0, "fmt": "125"},
+                "recommendationKey": "buy",
+            },
+            "earnings": {
+                "financialsChart": {
+                    "yearly": [{"date": 2026, "revenue": {"fmt": "100B"}, "earnings": {"fmt": "18B"}, "profitMargin": {"fmt": "18%"}}],
+                    "quarterly": [{"fiscalQuarter": "2Q2027", "revenue": {"fmt": "28B"}, "earnings": {"fmt": "5B"}, "profitMargin": {"fmt": "17.8%"}}],
+                }
+            },
+        }
+        parsed = _parse_quote_summary("TEST.NS", sample)
+        self.assertEqual(parsed["overview"]["name"], "Test Corp")
+        self.assertEqual(parsed["fundamentals"]["pe_trailing"], "18.0")
+        self.assertEqual(len(parsed["financials"]["yearly"]), 1)
+        self.assertEqual(len(parsed["financials"]["quarterly"]), 1)
+        self.assertEqual(parsed["checklist"]["verdict"], "STRONG QUALITY")
+
+        with patch("proxy_routes._fetch_yahoo_fundamentals_raw", new=AsyncMock(return_value=parsed)) as mf:
+            r1 = self.client.get("/api/proxy/fundamentals?symbol=TEST.NS", headers=headers)
+            r2 = self.client.get("/api/proxy/fundamentals?symbol=TEST.NS", headers=headers)
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r2.status_code, 200)
+            self.assertFalse(r1.json()["cached"])
+            self.assertTrue(r2.json()["cached"])
+            self.assertEqual(mf.await_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

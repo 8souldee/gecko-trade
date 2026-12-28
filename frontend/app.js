@@ -107,6 +107,10 @@
     activeAsset: CORE_ASSETS[0],
     tf: "15m",
     whyTab: "chart",
+    fundTab: "overview",
+    fundData: null,
+    fundLoading: false,
+    fundError: "",
     newsFilter: "ALL",
     backendOnline: false,
     backendStatus: "offline",
@@ -690,6 +694,153 @@
     list.innerHTML = items.length ? items.map((x) => `<li>${esc(x)}</li>`).join("") : "<li>No active items.</li>";
   };
 
+  // --- Live Stock Fundamentals (Overview | Fundamentals | Financials) ---
+  const lookupFaceValue = (asset) => {
+    if (asset?.fv) return String(asset.fv);
+    if (!asset?.symbol) return "";
+    const symBase = asset.symbol.replace(/\.(NS|BO)$/i, "").toUpperCase();
+    const row = state.masterStocks.find((s) => s.sym.toUpperCase() === symBase && s.fv);
+    return row ? String(row.fv) : "";
+  };
+
+  const loadStockFundamentals = async (asset) => {
+    const body = $("fundBody");
+    const chip = $("fundVerdictChip");
+    if (!body) return;
+    if (!asset || asset.cat !== "Stocks") {
+      state.fundData = null;
+      state.fundLoading = false;
+      state.fundError = "";
+      chip?.classList.add("hidden");
+      setPill("fundFeedPill", "fundFeedText", "offline", "Stock Only");
+      body.innerHTML = `<div class="muted" style="font-size:12px;">Fundamentals apply to equities (not indices or crypto). Quick view:</div>
+        <div class="pill-group" style="margin-top:8px;">
+          <button type="button" class="btn btn-sm btn-teal" data-select-asset="RELIANCE">RELIANCE</button>
+          <button type="button" class="btn btn-sm btn-teal" data-select-asset="TCS">TCS</button>
+          <button type="button" class="btn btn-sm btn-teal" data-select-asset="NVDA">NVDA</button>
+          <button type="button" class="btn btn-sm" data-goto="markets">Search 5,910 →</button>
+        </div>`;
+      return;
+    }
+
+    if (!state.backendOnline) {
+      state.fundData = null;
+      state.fundLoading = false;
+      state.fundError = "Backend offline — connect your FastAPI server in Settings to load live P/E, ROE, Overview & Financials.";
+      renderFundamentals();
+      return;
+    }
+
+    state.fundLoading = true;
+    state.fundError = "";
+    renderFundamentals();
+    try {
+      const data = await apiFetch(`/api/proxy/fundamentals?symbol=${encodeURIComponent(asset.symbol)}`, { timeoutMs: 20000 });
+      state.fundData = data;
+      state.fundError = data.error || "";
+    } catch (e) {
+      state.fundData = null;
+      state.fundError = e.message || "Fundamentals fetch failed";
+    } finally {
+      state.fundLoading = false;
+      renderFundamentals();
+    }
+  };
+
+  const renderFundamentals = () => {
+    const body = $("fundBody");
+    const chip = $("fundVerdictChip");
+    if (!body) return;
+    if (state.fundLoading) {
+      chip?.classList.add("hidden");
+      setPill("fundFeedPill", "fundFeedText", "delayed", "Loading");
+      body.innerHTML = `<div class="skeleton" style="height:16px;width:60%;margin-bottom:8px;"></div><div class="skeleton" style="height:64px;width:100%;"></div>`;
+      return;
+    }
+    const d = state.fundData;
+    if (!d) {
+      chip?.classList.add("hidden");
+      setPill("fundFeedPill", "fundFeedText", "offline", "Offline");
+      body.innerHTML = `<div class="${state.fundError ? "warn" : "muted"}" style="font-size:12px;">${esc(state.fundError || "No fundamental data loaded yet.")}</div>`;
+      return;
+    }
+    setPill("fundFeedPill", "fundFeedText", d.status === "delayed" ? "delayed" : "live", d.cached ? "Cached" : "Live");
+    const cl = d.checklist || {};
+    if (chip && cl.verdict) {
+      chip.classList.remove("hidden", "bull", "bear", "neut");
+      chip.textContent = cl.verdict;
+      chip.classList.add(cl.verdict.includes("STRONG") ? "bull" : cl.verdict.includes("WEAK") ? "bear" : "neut");
+    }
+
+    const ov = d.overview || {};
+    const f = d.fundamentals || {};
+    const fin = d.financials || {};
+    const fv = lookupFaceValue(state.activeAsset);
+    const val = (x) => (x !== null && x !== undefined && x !== "" ? String(x) : "—");
+
+    if (state.fundTab === "overview") {
+      const tiles = [
+        { k: ov.market_cap_label || "Market Cap", v: val(ov.market_cap) },
+        { k: "52W Range", v: ov.week52_low && ov.week52_high ? `${ov.week52_low} – ${ov.week52_high}` : "—" },
+        { k: "Face Value", v: fv ? `₹${fv}` : "—" },
+        { k: "Beta", v: val(ov.beta) },
+        { k: "Analyst Consensus", v: val(ov.analyst_rec), s: ov.analyst_count ? `${ov.analyst_count} analysts` : "" },
+        { k: "Mean Target", v: ov.analyst_target ? `${ov.currency === "INR" ? "₹" : ov.currency === "USD" ? "$" : ""}${ov.analyst_target}` : "—", s: "not guaranteed" },
+      ];
+      const checksHtml = (cl.items || [])
+        .map((it) => {
+          const cls = it.state === "PASS" ? "bull" : it.state === "FAIL" ? "bear" : "neut";
+          return `<div class="fund-check-row">
+            <div><strong>${esc(it.label)}</strong> <span class="muted">· ${esc(it.note)}</span></div>
+            <span class="dir-chip ${cls}">${esc(it.state)}</span>
+          </div>`;
+        })
+        .join("");
+      body.innerHTML = `<div style="margin-bottom:8px;">
+          <strong style="font-size:14px;">${esc(ov.name || d.symbol)}</strong>
+          <div class="dim" style="font-size:11px;">${esc(ov.sector)} · ${esc(ov.industry)}${ov.employees ? ` · ${Number(ov.employees).toLocaleString()} staff` : ""}</div>
+        </div>
+        <div class="kpi-grid">${tiles.map((t) => `<div class="kpi-card"><div class="k">${esc(t.k)}</div><div class="v mono" style="font-size:13px;">${esc(t.v)}</div>${t.s ? `<div class="s">${esc(t.s)}</div>` : ""}</div>`).join("")}</div>
+        ${ov.summary ? `<p class="fund-summary">${esc(ov.summary)}</p>` : ""}
+        <div class="fund-checks">${checksHtml}</div>
+        <div class="honesty-note" style="margin-top:10px;">${esc(cl.note || d.disclaimer || "")}</div>`;
+    } else if (state.fundTab === "fundamentals") {
+      const ratios = [
+        { k: "P/E (Trailing)", v: val(f.pe_trailing) },
+        { k: "P/E (Forward)", v: val(f.pe_forward) },
+        { k: "P/B Ratio", v: val(f.pb_ratio) },
+        { k: "PEG Ratio", v: val(f.peg_ratio) },
+        { k: "ROE", v: val(f.roe) },
+        { k: "ROA", v: val(f.roa) },
+        { k: "EPS (TTM)", v: val(f.eps_trailing) },
+        { k: "Book Value", v: val(f.book_value) },
+        { k: "Face Value", v: fv ? `₹${fv}` : "—" },
+        { k: "Div Yield", v: val(f.div_yield) },
+        { k: "Debt / Equity", v: val(f.debt_to_equity) },
+        { k: "Current Ratio", v: val(f.current_ratio) },
+        { k: "Profit Margin", v: val(f.profit_margin) },
+        { k: "Op Margin", v: val(f.operating_margin) },
+        { k: "Rev Growth", v: val(f.revenue_growth) },
+        { k: "Earn Growth", v: val(f.earnings_growth) },
+        { k: "Free Cash Flow", v: val(f.free_cashflow) },
+        { k: "Total Cash", v: val(f.total_cash) },
+        { k: "Total Debt", v: val(f.total_debt) },
+      ];
+      body.innerHTML = `<div class="kpi-grid">${ratios.map((r) => `<div class="kpi-card"><div class="k">${esc(r.k)}</div><div class="v mono" style="font-size:14px;">${esc(r.v)}</div></div>`).join("")}</div>
+        <div class="dim" style="margin-top:8px;font-size:11px;">Source: ${esc(d.source || "Yahoo Finance")} · ${esc(d.disclaimer || "")}</div>`;
+    } else {
+      const mkTable = (rows, emptyTxt) =>
+        rows && rows.length
+          ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Period</th><th>Revenue</th><th>Net Profit</th><th>Margin</th></tr></thead><tbody>${rows
+              .map((r) => `<tr><td class="mono">${esc(r.period)}</td><td class="mono">${esc(val(r.revenue))}</td><td class="mono">${esc(val(r.profit))}</td><td class="mono">${esc(val(r.margin))}</td></tr>`)
+              .join("")}</tbody></table></div>`
+          : `<div class="muted" style="font-size:12px;">${emptyTxt}</div>`;
+      body.innerHTML = `<div class="card-title" style="margin-bottom:6px;">Yearly Financials</div>${mkTable(fin.yearly, "No yearly statements returned.")}
+        <div class="card-title" style="margin:12px 0 6px;">Quarterly Financials</div>${mkTable(fin.quarterly, "No quarterly statements returned.")}
+        <div class="dim" style="margin-top:8px;font-size:11px;">Source: ${esc(d.source || "Yahoo Finance")} · Always cross-check official NSE/BSE filings.</div>`;
+    }
+  };
+
   // --- Candlestick + Volume Canvas Chart ---
   const renderChartOverlayState = () => {
     const st = $("chartState");
@@ -1068,10 +1219,10 @@
 
   const buildMasterStocks = () => {
     const nse = Array.isArray(window.NSE_MASTER)
-      ? window.NSE_MASTER.map((r) => ({ sym: r[0], name: r[1], exch: "NSE", yahoo: `${r[0]}.NS`, code: r[4] || "" }))
+      ? window.NSE_MASTER.map((r) => ({ sym: r[0], name: r[1], fv: r[2] || "", exch: "NSE", yahoo: `${r[0]}.NS`, code: r[4] || "" }))
       : [];
     const bse = Array.isArray(window.BSE_MASTER)
-      ? window.BSE_MASTER.map((r) => ({ sym: r[0], name: r[1], exch: "BSE", yahoo: `${r[0]}.BO`, code: r[4] || "" }))
+      ? window.BSE_MASTER.map((r) => ({ sym: r[0], name: r[1], fv: r[2] && r[2] !== "—" ? r[2] : "", exch: "BSE", yahoo: `${r[0]}.BO`, code: r[4] || "" }))
       : [];
     state.masterStocks = [...nse, ...bse];
     $("masterStockCount").textContent = `${state.masterStocks.length.toLocaleString()} stocks`;
@@ -1102,7 +1253,10 @@
             <div class="sym">${esc(s.sym)} <span class="dim" style="font-size:10px;font-weight:600;">${esc(s.exch)}</span></div>
             <div class="nm">${esc(s.name)}</div>
           </div>
-          <button type="button" class="btn btn-sm btn-teal" data-open-stock="${esc(s.yahoo)}" data-stock-sym="${esc(s.sym)}" data-stock-name="${esc(s.name)}">Chart</button>
+          <div class="pill-group" style="flex-shrink:0;">
+            <button type="button" class="btn btn-sm" data-open-fund="${esc(s.yahoo)}" data-stock-sym="${esc(s.sym)}" data-stock-fv="${esc(s.fv)}" data-stock-exch="${esc(s.exch)}">Info</button>
+            <button type="button" class="btn btn-sm btn-teal" data-open-stock="${esc(s.yahoo)}" data-stock-sym="${esc(s.sym)}" data-stock-fv="${esc(s.fv)}" data-stock-exch="${esc(s.exch)}">Chart</button>
+          </div>
         </div>`
       )
       .join("");
@@ -1655,6 +1809,7 @@
         .catch(() => {});
     }
     await loadChartCandles(assetObj, state.tf);
+    await loadStockFundamentals(assetObj);
   };
 
   const updateClock = () => {
@@ -1722,13 +1877,18 @@
         }
         return;
       }
+      const fundBtn = e.target.closest("[data-open-fund]");
       const stockBtn = e.target.closest("[data-open-stock]");
-      if (stockBtn) {
-        const sym = stockBtn.dataset.stockSym;
-        const yahoo = stockBtn.dataset.openStock;
-        const obj = { id: sym, name: sym, cat: "Stocks", country: "INDIA", source: "yahoo", symbol: yahoo, cur: "₹", dec: 2 };
+      const targetBtn = fundBtn || stockBtn;
+      if (targetBtn) {
+        const sym = targetBtn.dataset.stockSym;
+        const yahoo = fundBtn ? targetBtn.dataset.openFund : targetBtn.dataset.openStock;
+        const fv = targetBtn.dataset.stockFv || "";
+        const obj = { id: sym, name: sym, cat: "Stocks", country: "INDIA", source: "yahoo", symbol: yahoo, fv, cur: "₹", dec: 2 };
         switchTab("desk");
-        selectAsset(obj);
+        selectAsset(obj).then(() => {
+          if (fundBtn) $("deskFundCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
       }
     });
 
@@ -1746,6 +1906,7 @@
     $("topRefreshBtn")?.addEventListener("click", async () => {
       await refreshBackendState(false);
       await loadChartCandles(state.activeAsset, state.tf);
+    await loadStockFundamentals(state.activeAsset);
       toast("Refreshed live feeds");
     });
     $("quickSearchBtn")?.addEventListener("click", () => {
@@ -1793,6 +1954,13 @@
       state.whyTab = btn.dataset.why;
       document.querySelectorAll("[data-why]").forEach((b) => b.classList.toggle("active", b.dataset.why === state.whyTab));
       renderWhySignal();
+    });
+    $("fundTabs")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ftab]");
+      if (!btn) return;
+      state.fundTab = btn.dataset.ftab;
+      document.querySelectorAll("[data-ftab]").forEach((b) => b.classList.toggle("active", b.dataset.ftab === state.fundTab));
+      renderFundamentals();
     });
 
     // News filter pills
@@ -1854,6 +2022,7 @@
       $("healthLink").href = `${backendBase() || ""}/health`;
       await refreshBackendState(false);
       await loadChartCandles(state.activeAsset, state.tf);
+    await loadStockFundamentals(state.activeAsset);
       toast(state.backendOnline ? "Connected to backend!" : "Could not reach backend.");
     });
     $("saveOptionalKeysBtn")?.addEventListener("click", () => {
@@ -1955,6 +2124,7 @@
 
     await refreshBackendState(false);
     await loadChartCandles(state.activeAsset, state.tf);
+    await loadStockFundamentals(state.activeAsset);
 
     // Gentle auto-refresh every 20s when visible
     state.refreshTimer = setInterval(() => {

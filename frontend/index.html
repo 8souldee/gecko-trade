@@ -186,6 +186,25 @@
                 <li>Waiting for live analysis…</li>
               </ul>
             </section>
+
+            <!-- Stock Fundamentals (Overview | Fundamentals | Financials) -->
+            <section class="card" id="deskFundCard">
+              <div class="card-head">
+                <span class="card-title">Stock Fundamentals</span>
+                <div class="pill-group">
+                  <span class="dir-chip neut hidden" id="fundVerdictChip">—</span>
+                  <span class="status-pill offline" id="fundFeedPill"><span class="dot"></span><span id="fundFeedText">Idle</span></span>
+                </div>
+              </div>
+              <div class="pill-group" id="fundTabs" style="margin-bottom:10px;">
+                <button type="button" class="seg-btn active" data-ftab="overview">Overview</button>
+                <button type="button" class="seg-btn" data-ftab="fundamentals">Fundamentals</button>
+                <button type="button" class="seg-btn" data-ftab="financials">Financials</button>
+              </div>
+              <div id="fundBody" class="muted" style="font-size:12px;">
+                Select any stock (e.g. RELIANCE, TCS, NVDA, or search 5,910 NSE/BSE stocks) to view live Overview, P/E, ROE, Face Value, Financials &amp; screening checklist.
+              </div>
+            </section>
           </div>
 
           <div class="desk-dock">
@@ -300,7 +319,7 @@
           </div>
           <div class="stock-results" id="stockSearchResults"></div>
           <div class="muted" style="margin-top:8px;font-size:11px;">
-            Tap any stock to open its chart on the Desk via your backend Yahoo proxy (NSE = <code>.NS</code>, BSE = <code>.BO</code>). Live P/E &amp; ROE fundamentals are not included in free CSV masters.
+            Tap <strong>Info</strong> or <strong>Chart</strong> on any stock to load its live Yahoo Finance chart, Overview, P/E, ROE, Face Value, 4-year &amp; quarterly Financials via your backend proxy (NSE = <code>.NS</code>, BSE = <code>.BO</code>).
           </div>
         </section>
 
