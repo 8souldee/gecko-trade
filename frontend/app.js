@@ -147,6 +147,7 @@
   const backendBase = () => {
     const custom = (keys.backend || "").trim().replace(/\/+$/, "");
     if (custom) return custom;
+    if (location.hostname === "appassets.geckotrade.local") return "";
     if (location.protocol === "http:" || location.protocol === "https:") return location.origin;
     return "";
   };
@@ -1547,11 +1548,19 @@
         }
       }
     });
-    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+    const jsonStr = JSON.stringify(bundle, null, 2);
+    const fname = `gecko-trade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    if (window.GeckoAndroid && typeof window.GeckoAndroid.shareFile === "function") {
+      window.GeckoAndroid.shareFile(fname, "application/json", jsonStr);
+      $("transferStatus").textContent = `Opened share sheet with ${Object.keys(bundle.data).length} keys (gt_keys & gt_pin_hash excluded).`;
+      toast("Backup ready — API keys & PIN excluded.");
+      return;
+    }
+    const blob = new Blob([jsonStr], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `gecko-trade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = fname;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1813,14 +1822,21 @@
 
     // CSV export
     $("exportCsvBtn")?.addEventListener("click", () => {
-      if (state.backendOnline && backendBase()) {
+      const isApk = !!(window.GeckoAndroid && typeof window.GeckoAndroid.shareFile === "function");
+      if (!isApk && state.backendOnline && backendBase()) {
         window.open(`${backendBase()}/api/trades/export`, "_blank");
         return;
       }
+      const list = state.backendPayload?.closed_trades || tradeHistory;
       const rows = [["Time", "Asset", "Contract", "Reason", "PnL"]].concat(
-        tradeHistory.map((t) => [t.time, t.asset, t.contract, t.reason, t.pnl])
+        list.map((t) => [t.time, t.asset, t.contract, t.reason, t.pnl])
       );
       const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      if (isApk) {
+        window.GeckoAndroid.shareFile("gecko-paper-trades.csv", "text/csv", csv);
+        toast("CSV opened in share sheet.");
+        return;
+      }
       const blob = new Blob([csv], { type: "text/csv" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1929,7 +1945,11 @@
     updateClock();
     setInterval(updateClock, 1000);
 
-    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
+    if (
+      "serviceWorker" in navigator &&
+      location.hostname !== "appassets.geckotrade.local" &&
+      (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")
+    ) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 

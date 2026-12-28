@@ -10,3 +10,9 @@ backend/data/*.db-*
 .DS_Store
 venv/
 .venv/
+*.keystore
+*.jks
+*.p12
+*.pass
+*.password
+android/build/

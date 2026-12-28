@@ -76,6 +76,7 @@ class Settings:
             "http://localhost:8000",
             "http://127.0.0.1:8000",
             "http://localhost:5173",
+            "https://appassets.geckotrade.local",
         ]
 
     def public_summary(self) -> dict:
